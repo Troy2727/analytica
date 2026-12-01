@@ -85,6 +85,16 @@ change its password, Discord ID or demo website.
   </tr>
   <tr>
     <td width="50%" valign="top">
+      <img src="docs/icons/heart-pulse.svg" width="20" height="20" alt="" /> <b>Uptime monitoring</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Every site is checked from our servers every 5 minutes: up/down status, a strip of recent checks, response time, uptime over 24 hours, 7 days and 30 days, and every status change. A failed check shows "Checking" until the next one confirms an outage, and a Discord DM goes out when the site goes down and when it's back. On the Performance tab.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/icons/bell-ring.svg" width="20" height="20" alt="" /> <b>Smart alerts</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Discord DMs when JavaScript errors spike or a new error type appears, when a real-user Web Vital stays poor for 6 hours, or when page views drop by half against the same time last week, plus a weekly summary every Monday. Each alert has a cooldown, every site can switch each one off, and the history is on the Settings tab.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <img src="docs/icons/chart-line.svg" width="20" height="20" alt="" /> <b>Traffic</b><br />
       Visits, page views, pages per session, people on the site in the last 10 minutes, and a chart by hour or day for any timeframe from the last hour to lifetime.
     </td>
@@ -226,12 +236,16 @@ The settings page has the same request as copy-ready JavaScript and Python.
   <p align="center"><sub>Click the diagram to see it full size.</sub></p>
 </p>
 
-- **Next.js 16 (App Router)** on Vercel serves the dashboard and four API routes:
+- **Next.js 16 (App Router)** on Vercel serves the dashboard and five API routes:
   `/api/track` (tracking script), `/api/events` (custom events), `/api/share` (data for share links, checked
-  against the token on every request) and `/api/keepalive` (a daily Vercel Cron that keeps the free Supabase
-  project awake).
+  against the token on every request), `/api/keepalive` (a daily Vercel Cron that keeps the free Supabase
+  project awake) and `/api/monitor` (uptime checks and smart alerts).
+- **Supabase pg_cron** calls `/api/monitor` every 5 minutes with a shared secret (`CRON_SECRET`, read from
+  Supabase Vault at run time). Each run checks every site's home page (private and internal addresses are never
+  requested), updates its up/down state, DMs owners on a change, and every 15 minutes evaluates the alert rules.
 - **Supabase (Postgres + Auth)** stores `users`, `websites`, `page_views`, `visits`, `page_engagement`,
-  `link_events`, `web_vitals`, `js_errors`, `events`, `goals`, `funnels` and `share_links`. Row-level security limits every dashboard query
+  `link_events`, `web_vitals`, `js_errors`, `events`, `goals`, `funnels`, `share_links`, and for monitoring
+  `uptime_checks`, `uptime_state`, `uptime_events`, `alert_settings` and `alert_events`. Row-level security limits every dashboard query
   to the signed-in user's own websites. Requests without a user session (API-key events, PageSpeed server
   actions, share links) use the service role and check ownership or the share token in code.
 - Visitor location comes from Vercel's geo headers; no IP addresses are stored.
@@ -250,7 +264,7 @@ Tracked rows are linked to a website by its domain, not by a foreign key:
 app/                  pages and API routes
   site/[website]/     analytics for one website (tabs live in components/site)
   share/              public read-only dashboard for share links
-  api/                track, events, share, keepalive
+  api/                track, events, share, keepalive, monitor
 actions/pagespeed.ts  server actions: run and read PageSpeed results
 components/           UI; components/ui holds shadcn/ui and Magic UI primitives
 lib/                  Supabase clients, queries, analytics math, formatting, CSV
@@ -296,10 +310,15 @@ You need Node 20+ and a Supabase project.
    NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
    SUPABASE_SERVICE_ROLE_KEY=<service role key>    # server only
    GOOGLE_PAGESPEED_API_KEY=<key>                  # optional, for the Performance tab
-   DISCORD_BOT_TOKEN=<token>                       # optional, for event DMs
+   DISCORD_BOT_TOKEN=<token>                       # optional, for event and alert DMs
+   CRON_SECRET=<long random string>                # optional, for uptime monitoring and alerts
    ```
 
 3. `npm install` and `npm run dev`, then open http://localhost:3000.
+4. Optional, uptime monitoring and alerts: store the same `CRON_SECRET` value in Supabase Vault
+   (`select vault.create_secret('<value>', 'cron_secret');`, never in a file), set your deployment's URL in
+   `supabase/migrations/016_monitor_schedule.sql`, and apply it. Stop the checks with
+   `select cron.unschedule('analytica-monitor');`.
 
 The tracking script always reports to the production API, so point `ENDPOINT` in `public/tracking-script.js` at
 your own deployment if you self-host.
@@ -312,7 +331,10 @@ after every production deploy ([E2E Tests workflow](https://github.com/Troy2727/
 - **Public pages:** the homepage renders and its own tracking calls are stored, no horizontal scroll on mobile,
   logged-out visitors are redirected to sign-in, wrong passwords show an error, and unknown routes return a 404.
 - **API:** tracking rejects mismatched domains and allows cross-origin requests, the events endpoint requires a
-  valid API key, and the keepalive route reaches the database.
+  valid API key, the keepalive route reaches the database, and the monitor route refuses requests without
+  the cron secret.
+- **Uptime and alert rules:** the up/down state machine, the private-address guard, uptime percentages, every
+  alert threshold, cooldowns and the Discord message limits (pure-function tests, no page).
 - **Signed-in flow:** the demo account sees its dashboard, site analytics, custom events, PageSpeed scores and
   settings.
 

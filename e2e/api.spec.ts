@@ -29,6 +29,16 @@ test("events requires an API key", async ({ request }) => {
   expect(res.status()).toBe(401);
 });
 
+test("monitor rejects requests without the cron secret", async ({ request }) => {
+  const attempts: Record<string, string>[] = [{}, { Authorization: "Bearer wrong" }, { Authorization: "Bearer x".repeat(40) }];
+  for (const headers of attempts) {
+    const res = await request.post("/api/monitor", { headers });
+    expect(res.status()).toBe(401);
+    expect(await res.json()).toEqual({ error: "Unauthorized" });
+  }
+  expect((await request.get("/api/monitor")).status()).toBe(405);
+});
+
 test("events rejects an unknown API key", async ({ request }) => {
   const res = await request.post("/api/events", {
     headers: { Authorization: "Bearer not-a-real-key" },

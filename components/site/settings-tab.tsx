@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import InstallSnippet from "@/components/install-snippet";
+import AlertsPanel from "@/components/site/alerts-panel";
 import DeleteWebsiteButton from "@/components/site/delete-website-button";
 import { DocsLink, Panel } from "@/components/site/panel";
 import ShareLinkPanel from "@/components/site/share-link-panel";
@@ -125,6 +126,8 @@ export default function SettingsTab({ domain }: { domain: string }) {
       </Panel>
 
       <ShareLinkPanel domain={domain} />
+
+      <AlertsPanel domain={domain} />
 
       <Panel>
         <CardHeader className="pb-0">

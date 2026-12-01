@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { getSavedMetrics, runPageSpeed } from "@/actions/pagespeed";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import UptimePanel from "@/components/site/uptime-panel";
 import { WebVitalsPanel } from "@/components/site/web-vitals-panel";
 import {
   formatMetric,
@@ -178,6 +179,7 @@ export default function PerformanceTab({
 
   return (
     <div className="space-y-6">
+      {!readOnly && <UptimePanel domain={domain} />}
       {webVitals && <WebVitalsPanel rows={webVitals} />}
       <Card className="border border-blue-400/20 bg-gradient-to-br from-blue-900/20 to-black text-neutral-100">
         {header}
