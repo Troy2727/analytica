@@ -184,6 +184,56 @@ export interface AlertEvent {
   created_at: string;
 }
 
+/** The events an endpoint can subscribe to. `webhook.test` is sent only by "Send test event". */
+export type WebhookEventType =
+  | "site_down"
+  | "site_up"
+  | "traffic_spike"
+  | "error_burst"
+  | "goal_completed"
+  | "web_vital_degraded";
+
+/** One registered receiver (`webhook_endpoints`). The secret itself never reaches the browser. */
+export interface WebhookEndpoint {
+  id: string;
+  domain: string;
+  name: string;
+  url: string;
+  event_types: WebhookEventType[];
+  api_version: string;
+  enabled: boolean;
+  disabled_reason: "manual" | "consecutive_failures" | null;
+  disabled_at: string | null;
+  consecutive_failures: number;
+  /** Last 4 characters of the signing secret, so a row can be identified. */
+  secret_hint: string;
+  secret_rotated_at: string;
+  last_success_at: string | null;
+  last_failure_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** One delivery attempt (`webhook_deliveries`). A retry is a new row, never an edit. */
+export interface WebhookDelivery {
+  id: string;
+  endpoint_id: string;
+  event_id: string;
+  event_type: WebhookEventType | "webhook.test";
+  /** The first attempt in this chain, or null on the first attempt itself. */
+  retry_of: string | null;
+  attempt: number;
+  trigger_kind: "event" | "retry" | "manual" | "test";
+  status: "pending" | "sending" | "delivered" | "failed" | "cancelled";
+  scheduled_at: string;
+  completed_at: string | null;
+  http_status: number | null;
+  response_ms: number | null;
+  response_excerpt: string | null;
+  error: string | null;
+  created_at: string;
+}
+
 /**
  * What a public share link returns (`/api/share/<domain>/<token>`): one website's
  * traffic with ids removed, URLs without query strings, and session ids replaced

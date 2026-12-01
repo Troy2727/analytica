@@ -205,6 +205,32 @@ export function buildUpEmbed(ctx: { domain: string; downtimeMs: number; at: stri
   ]);
 }
 
+/**
+ * An endpoint turned itself off after too many failed events. The endpoint name
+ * and the error text are the owner's own, but they still go through the markdown
+ * escape so a crafted name can't render links in the DM.
+ */
+export function buildWebhookDisabledEmbed(ctx: {
+  domain: string;
+  endpointName: string;
+  failures: number;
+  lastError: string;
+  at: string;
+}): APIEmbed {
+  return embed(
+    `Webhook turned off: ${ctx.domain}`,
+    `We stopped sending to this endpoint after ${ctx.failures} failed events.`,
+    COLORS.down,
+    ctx.at,
+    [
+      field("Domain", ctx.domain),
+      field("Endpoint", cut(escapeMarkdown(ctx.endpointName), 100)),
+      field("Last error", cut(escapeMarkdown(ctx.lastError), 200)),
+      field("Turn it back on", "Fix the endpoint, then re-enable it in Settings.", false),
+    ]
+  );
+}
+
 export type AlertInput =
   | { kind: "error_spike"; domain: string; occurrences: number; baselinePerHour: number; sessions: number; top: { name: string; message: string } | null }
   | { kind: "new_error"; domain: string; groups: FingerprintGroup[] }

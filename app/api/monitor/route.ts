@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { deliver, evaluateSite, sendWeeklySummaries, type Owner, type Site } from "@/lib/alert-runner";
 import { buildDownEmbed, buildUpEmbed, resolveSettings, type AlertSettings } from "@/lib/alerts";
 import { supabaseAdmin } from "@/lib/supabase";
+import { enqueueWebhookEvent } from "@/lib/webhook-dispatch";
 import {
   CHECK_TIMEOUT_MS,
   classifyResponse,
@@ -249,6 +250,25 @@ async function run(now: number) {
         .select("id")
         .single();
       if (error) console.error(`Recording the status change for ${site.domain} failed:`, error.message);
+
+      // Webhooks go to a machine, not a person, so they ignore the DM toggle and
+      // the DM cap. A webhook failure must never stop the owner's DM.
+      if (event === "down" || event === "up") {
+        try {
+          await enqueueWebhookEvent(db, {
+            domain: site.domain,
+            type: event === "down" ? "site_down" : "site_up",
+            data:
+              event === "down"
+                ? { status: "down", reason: message.slice(0, 200), since: tickAt }
+                : { status: "up", downtime_ms: now - Date.parse(prev!.since), recovered_at: tickAt },
+            dedupeKey: `${event === "down" ? "site_down" : "site_up"}:${tickAt}`,
+          });
+        } catch (webhookError) {
+          console.error(`Queueing the webhook for ${site.domain} failed:`, webhookError);
+        }
+      }
+
       if (!embed || !settingsOf(site.domain).uptime_alerts) continue;
       const delivery = await deliver(site.owners, embed);
       if (inserted) await db.from("uptime_events").update({ delivery }).eq("id", inserted.id);

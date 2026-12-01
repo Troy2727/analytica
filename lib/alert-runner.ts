@@ -26,6 +26,7 @@ import {
 import { changeOf } from "@/lib/compare";
 import { sendDiscordDm } from "@/lib/discord";
 import { formatUptime, toWindows } from "@/lib/uptime";
+import { enqueueWebhookEvent } from "@/lib/webhook-dispatch";
 import { formatVital, percentile, valuesOf, VITAL_KEYS, VITALS, type VitalKey } from "@/lib/web-vitals";
 import type { Delivery, WebVital } from "@/types";
 
@@ -113,6 +114,37 @@ interface RecentEvent {
   created_at: string;
 }
 
+/**
+ * Two of the alert rules are also webhook events. Only these two map: a
+ * "new error type" is interesting to a person but says nothing a machine can
+ * act on, and the traffic rule only detects drops, which is not a spike.
+ */
+async function emitWebhookFor(db: SupabaseClient, input: AlertInput, at: string): Promise<void> {
+  if (input.kind === "error_spike") {
+    await enqueueWebhookEvent(db, {
+      domain: input.domain,
+      type: "error_burst",
+      data: {
+        window_minutes: 60,
+        occurrences: input.occurrences,
+        sessions: input.sessions,
+        baseline_per_hour: input.baselinePerHour,
+        top: input.top ? { name: input.top.name.slice(0, 300), message: input.top.message.slice(0, 300) } : null,
+      },
+      dedupeKey: `error_burst:${at}`,
+    });
+    return;
+  }
+  if (input.kind === "poor_vital") {
+    await enqueueWebhookEvent(db, {
+      domain: input.domain,
+      type: "web_vital_degraded",
+      data: { metric: input.key, p75: input.p75, samples: input.samples, rating: "poor" },
+      dedupeKey: `web_vital_degraded:${input.key}:${at}`,
+    });
+  }
+}
+
 /** Evaluate every enabled rule for one site. Returns how many alerts fired. */
 export async function evaluateSite(
   db: SupabaseClient,
@@ -154,6 +186,13 @@ export async function evaluateSite(
     if (error) throw error;
     recent.unshift({ kind: input.kind, key, detail: extra as RecentEvent["detail"], created_at: at });
     fired++;
+    // Webhooks go to a machine, so the daily DM cap (which protects a person's
+    // inbox) doesn't apply, and a webhook failure must not stop the DM.
+    try {
+      await emitWebhookFor(db, input, at);
+    } catch (error) {
+      console.error(`Queueing the webhook for ${domain} failed:`, error);
+    }
     if (capped) return;
     const delivery = await deliver(site.owners, buildAlertEmbed(input, at));
     if (delivery !== "failed") await db.from("alert_events").update({ delivery }).eq("id", inserted.id);
