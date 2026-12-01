@@ -144,6 +144,46 @@ export interface JsError {
   created_at: string;
 }
 
+/** One 5-minute check of a site (`uptime_checks`). */
+export interface UptimeCheck {
+  checked_at: string;
+  ok: boolean;
+  status_code: number | null;
+  response_ms: number | null;
+  error: string | null;
+}
+
+/** A site's current monitoring status (`uptime_state`). */
+export interface UptimeStateRow {
+  domain: string;
+  status: "up" | "down";
+  consecutive_failures: number;
+  since: string;
+  last_checked_at: string;
+}
+
+export type Delivery = "sent" | "no_discord" | "failed" | "capped";
+
+/** A status change (`uptime_events`). */
+export interface UptimeEvent {
+  id: string;
+  status: "up" | "down";
+  message: string;
+  delivery: Exclude<Delivery, "capped"> | null;
+  created_at: string;
+}
+
+/** A fired smart alert (`alert_events`). */
+export interface AlertEvent {
+  id: string;
+  kind: "error_spike" | "new_error" | "poor_vital" | "traffic_drop" | "weekly_summary";
+  key: string | null;
+  title: string;
+  detail: { summary?: string } & Record<string, unknown>;
+  delivery: Delivery;
+  created_at: string;
+}
+
 /**
  * What a public share link returns (`/api/share/<domain>/<token>`): one website's
  * traffic with ids removed, URLs without query strings, and session ids replaced
