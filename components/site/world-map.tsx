@@ -14,6 +14,7 @@ const MIN_SCALE = 1;
 const MAX_SCALE = 2.4;
 const ZOOM_STEP = 1.25;
 const SPIN = 0.0025; // radians per frame while idle
+const RESUME_MS = 3000; // idle spin resumes this long after the last touch
 const HIT_PX = 18;
 const LABELS = 6; // floating labels for the busiest countries
 
@@ -63,10 +64,16 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
     target: null as { phi: number; theta: number } | null,
     dragging: null as { x: number; y: number; moved: boolean } | null,
     pointerOver: false,
-    touched: false, // once the user turns, picks or zooms, the globe stops spinning on its own
+    quietUntil: 0, // the idle spin waits until this time (ms) after the user's last touch
+    holding: false, // a country is selected: stay facing it
     flatTarget: 0,
     scaleTarget: 1,
   });
+
+  /** Hold the idle spin until RESUME_MS after now. */
+  const pause = () => {
+    live.current.quietUntil = performance.now() + RESUME_MS;
+  };
 
   const reducedMotion = useMemo(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   const located = useMemo(() => countries.filter((c) => centroids.has(c.code)), [countries, centroids]);
@@ -93,9 +100,13 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
   // Turn to the selected country.
   useEffect(() => {
     const at = selected ? centroids.get(selected) : null;
-    if (!at) return;
+    if (!at) {
+      if (live.current.holding) pause(); // cleared: wait a moment before spinning away
+      live.current.holding = false;
+      return;
+    }
+    live.current.holding = true;
     const f = facing(at);
-    live.current.touched = true;
     live.current.target = { phi: angleToward(live.current.phi, f.phi), theta: f.theta };
   }, [selected, centroids]);
 
@@ -104,7 +115,7 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
   }, [flat]);
   useEffect(() => {
     live.current.scaleTarget = scale;
-    if (scale !== 1) live.current.touched = true;
+    if (scale !== 1) pause();
   }, [scale]);
 
   // The globe and its animation loop.
@@ -142,7 +153,7 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
         s.phi += (s.target.phi - s.phi) * ease;
         s.theta += (s.target.theta - s.theta) * ease;
         if (Math.abs(s.target.phi - s.phi) < 0.001 && Math.abs(s.target.theta - s.theta) < 0.001) s.target = null;
-      } else if (!s.touched && !s.dragging && !s.pointerOver && !reducedMotion && s.flatten < 0.5) {
+      } else if (!s.holding && performance.now() > s.quietUntil && !s.dragging && !s.pointerOver && !reducedMotion && s.flatten < 0.5) {
         s.phi += SPIN;
       }
       s.flatten += (s.flatTarget - s.flatten) * ease;
@@ -193,7 +204,7 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    live.current.touched = true;
+    pause();
     live.current.dragging = { x: e.clientX, y: e.clientY, moved: false };
     live.current.target = null;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -218,6 +229,7 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
   const onPointerUp = (e: React.PointerEvent) => {
     const drag = live.current.dragging;
     live.current.dragging = null;
+    pause(); // count the wait from when the finger lifts
     if (drag && !drag.moved) {
       const code = hitTest(e.clientX, e.clientY);
       onSelect(code && code !== selected ? code : null);
@@ -261,7 +273,7 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
     };
     if (e.target === e.currentTarget && keys[e.key]) {
       e.preventDefault();
-      s.touched = true;
+      pause();
       s.target = null;
       keys[e.key]();
     }
