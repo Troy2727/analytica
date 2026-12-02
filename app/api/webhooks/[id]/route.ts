@@ -5,7 +5,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { requireEndpointOwner } from "@/lib/webhook-auth";
-import { cancelPending } from "@/lib/webhook-dispatch";
+import { cancelPending } from "@/lib/webhook-queue";
 import { validateUrl } from "@/lib/webhooks";
 import { AVAILABLE_EVENT_TYPES } from "@/lib/webhooks";
 

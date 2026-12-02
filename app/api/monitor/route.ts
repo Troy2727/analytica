@@ -11,7 +11,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { deliver, evaluateSite, sendWeeklySummaries, type Owner, type Site } from "@/lib/alert-runner";
 import { buildDownEmbed, buildUpEmbed, resolveSettings, type AlertSettings } from "@/lib/alerts";
 import { supabaseAdmin } from "@/lib/supabase";
-import { enqueueWebhookEvent } from "@/lib/webhook-dispatch";
+import { enqueueWebhookEvent } from "@/lib/webhook-queue";
 import { emitSignals } from "@/lib/webhook-signals";
 import {
   CHECK_TIMEOUT_MS,
