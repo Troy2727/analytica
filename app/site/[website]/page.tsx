@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import Loading from "@/components/loading";
+import AudienceTab from "@/components/site/audience-tab";
 import DaySummary from "@/components/site/day-summary";
 import ErrorsTab from "@/components/site/errors-tab";
 import EventsTab from "@/components/site/events-tab";
@@ -24,6 +25,7 @@ import { TIMEFRAMES, withinTimeframe } from "@/lib/timeframe";
 
 const TABS = [
   { value: "general", label: "General" },
+  { value: "audience", label: "Audience" },
   { value: "goals", label: "Goals" },
   { value: "performance", label: "Performance" },
   { value: "errors", label: "Errors" },
@@ -147,6 +149,9 @@ export default function SitePage() {
               timeframe={timeframe}
               comparison={comparison}
             />
+          </TabsContent>
+          <TabsContent value="audience">
+            {websiteId && <AudienceTab domain={domain} websiteId={websiteId} timeframe={timeframe} asOf={data.asOf} />}
           </TabsContent>
           <TabsContent value="goals">
             {websiteId && <GoalsTab websiteId={websiteId} domain={domain} pageViews={data.pageViews} />}

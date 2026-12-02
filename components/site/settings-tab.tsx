@@ -10,6 +10,7 @@ import DeleteWebsiteButton from "@/components/site/delete-website-button";
 import WebhooksPanel from "@/components/site/webhooks-panel";
 import { DocsLink, Panel } from "@/components/site/panel";
 import ShareLinkPanel from "@/components/site/share-link-panel";
+import TimezoneSetting from "@/components/site/timezone-setting";
 import { downloadCsv } from "@/lib/csv";
 import { supabase } from "@/lib/supabase";
 
@@ -125,6 +126,8 @@ export default function SettingsTab({ domain }: { domain: string }) {
           />
         </CardContent>
       </Panel>
+
+      <TimezoneSetting domain={domain} />
 
       <ShareLinkPanel domain={domain} />
 

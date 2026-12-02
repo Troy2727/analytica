@@ -47,10 +47,13 @@ function locate(request: NextRequest) {
   const header = (name: string) => request.headers.get(`x-vercel-ip-${name}`);
   const city = header("city");
   const country = header("country");
+  const code = country?.toUpperCase();
   return {
     city: city ? decodeURIComponent(city) : "Unknown",
     region: header("country-region") || "Unknown",
     country: (country && regionNames.of(country)) || "Unknown",
+    // ISO alpha-2 for the Audience map (migration 019); page_views only
+    country_code: code && /^[A-Z]{2}$/.test(code) ? code : null,
   };
 }
 

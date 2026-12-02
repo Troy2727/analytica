@@ -5,6 +5,7 @@ export interface Website {
   name: string; // the bare domain, e.g. "example.com"
   user_id: string;
   created_at: string;
+  timezone?: string; // IANA zone for the Audience heatmap (migration 019); 'UTC' by default
 }
 
 /** One row per tracked page load (`page_views`). */
@@ -16,6 +17,7 @@ export interface PageView {
   city?: string;
   region?: string;
   country?: string;
+  country_code?: string | null; // ISO alpha-2 (migration 019); null on older rows the backfill missed
   operating_system?: string;
   device_type?: string;
   browser_name?: string;
