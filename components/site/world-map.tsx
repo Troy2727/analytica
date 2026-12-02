@@ -63,6 +63,7 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
     target: null as { phi: number; theta: number } | null,
     dragging: null as { x: number; y: number; moved: boolean } | null,
     pointerOver: false,
+    touched: false, // once the user turns, picks or zooms, the globe stops spinning on its own
     flatTarget: 0,
     scaleTarget: 1,
   });
@@ -94,6 +95,7 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
     const at = selected ? centroids.get(selected) : null;
     if (!at) return;
     const f = facing(at);
+    live.current.touched = true;
     live.current.target = { phi: angleToward(live.current.phi, f.phi), theta: f.theta };
   }, [selected, centroids]);
 
@@ -102,6 +104,7 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
   }, [flat]);
   useEffect(() => {
     live.current.scaleTarget = scale;
+    if (scale !== 1) live.current.touched = true;
   }, [scale]);
 
   // The globe and its animation loop.
@@ -139,7 +142,7 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
         s.phi += (s.target.phi - s.phi) * ease;
         s.theta += (s.target.theta - s.theta) * ease;
         if (Math.abs(s.target.phi - s.phi) < 0.001 && Math.abs(s.target.theta - s.theta) < 0.001) s.target = null;
-      } else if (!s.dragging && !s.pointerOver && !reducedMotion && s.flatten < 0.5) {
+      } else if (!s.touched && !s.dragging && !s.pointerOver && !reducedMotion && s.flatten < 0.5) {
         s.phi += SPIN;
       }
       s.flatten += (s.flatTarget - s.flatten) * ease;
@@ -190,6 +193,7 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
+    live.current.touched = true;
     live.current.dragging = { x: e.clientX, y: e.clientY, moved: false };
     live.current.target = null;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -257,6 +261,7 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
     };
     if (e.target === e.currentTarget && keys[e.key]) {
       e.preventDefault();
+      s.touched = true;
       s.target = null;
       keys[e.key]();
     }
