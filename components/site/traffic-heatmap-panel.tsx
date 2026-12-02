@@ -51,7 +51,10 @@ export default function TrafficHeatmapPanel({ rows, metric, timezone, timeframe,
   const size = useElementSize(frameRef);
   const pitch = size.width ? (size.width - ROW_LABEL_PX) / 24 : 0;
   const labelled = new Set(thinLabels(24, pitch || 13.5));
-  const showNumbers = pitch >= 28;
+  // Too narrow for numbers across 24 hours (phones): turn the grid so hours run down
+  // and the 7 days go across, which leaves each cell wide enough for its number.
+  const vertical = size.width > 0 && pitch < 28;
+  const showNumbers = vertical || pitch >= 28;
 
   const [focus, setFocus] = useState<Slot>({ d: 0, h: 0 });
   const [selected, setSelected] = useState<Slot | null>(null);
@@ -123,11 +126,12 @@ export default function TrafficHeatmapPanel({ rows, metric, timezone, timeframe,
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const { d, h } = focus;
+    const [across, down] = vertical ? [[1, 0], [0, 1]] : [[0, 1], [1, 0]]; // [dd, dh] per arrow
     const keys: Record<string, () => void> = {
-      ArrowRight: () => moveFocus(d, h + 1),
-      ArrowLeft: () => moveFocus(d, h - 1),
-      ArrowDown: () => moveFocus(d + 1, h),
-      ArrowUp: () => moveFocus(d - 1, h),
+      ArrowRight: () => moveFocus(d + across[0], h + across[1]),
+      ArrowLeft: () => moveFocus(d - across[0], h - across[1]),
+      ArrowDown: () => moveFocus(d + down[0], h + down[1]),
+      ArrowUp: () => moveFocus(d - down[0], h - down[1]),
       Home: () => (e.ctrlKey ? moveFocus(0, 0) : moveFocus(d, 0)),
       End: () => (e.ctrlKey ? moveFocus(6, 23) : moveFocus(d, 23)),
       Enter: () => setSelected({ d, h }),
@@ -143,6 +147,46 @@ export default function TrafficHeatmapPanel({ rows, metric, timezone, timeframe,
   const pointAt = (e: React.PointerEvent): [number, number] => {
     const rect = frameRef.current!.getBoundingClientRect();
     return [e.clientX - rect.left, e.clientY - rect.top];
+  };
+
+  const cellAt = (d: number, h: number) => {
+    const cell = grid[d][h];
+    const kind = heatKind(cell, metric);
+    const step = stepOf(cell);
+    const isSelected = selected?.d === d && selected?.h === h;
+    const info = describe(cell);
+    return (
+      <td
+        key={`${d}-${h}`}
+        ref={(el) => {
+          cellRefs.current[d * 24 + h] = el;
+        }}
+        role="gridcell"
+        tabIndex={focus.d === d && focus.h === h ? 0 : -1}
+        aria-selected={isSelected}
+        aria-label={`${info.title}, ${info.value}`}
+        data-kind={kind}
+        data-step={step}
+        onFocus={() => (setFocus({ d, h }), setHovered({ d, h }))}
+        onClick={() => setSelected(isSelected ? null : { d, h })}
+        onPointerMove={(e) => {
+          if (e.pointerType !== "mouse") return;
+          setHovered({ d, h });
+          const [x, y] = pointAt(e);
+          setPopover({ x, y, lines: lines(cell) });
+        }}
+        style={kind === "value" ? { backgroundColor: RAMP[step - 1], color: textToneOn(step) } : kind === "zero" ? ZERO_STYLE : NO_DATA_STYLE}
+        className={cn(
+          "h-6 rounded-sm text-center text-[11px] font-medium tabular-nums transition-[box-shadow,opacity] duration-150 focus-visible:outline-none motion-reduce:transition-none sm:h-8 lg:h-9",
+          // hover ring only with a real pointer: iOS keeps :hover on the last tapped cell
+          "[@media(hover:hover)]:hover:shadow-[0_0_0_2px_#050a24,0_0_0_4px_#fff] focus-visible:shadow-[0_0_0_2px_#050a24,0_0_0_4px_#3b82f6]",
+          isSelected && "shadow-[0_0_0_2px_#050a24,0_0_0_4px_#fff]",
+          highlight !== null && step !== highlight && "opacity-25"
+        )}
+      >
+        {kind === "value" && <span className={showNumbers ? "" : "sr-only"}>{cell[metric]}</span>}
+      </td>
+    );
   };
 
   const readoutCell = selected ?? hovered;
@@ -161,69 +205,65 @@ export default function TrafficHeatmapPanel({ rows, metric, timezone, timeframe,
 
         <div ref={frameRef} className="relative rounded-lg bg-[#050a24] p-2" onPointerLeave={() => (setHovered(null), setPopover(null))}>
           <table role="grid" aria-label={`${unit} by weekday and hour`} className="w-full table-fixed border-separate border-spacing-0.5" onKeyDown={onKeyDown}>
-            <thead>
-              <tr>
-                <th scope="col" className="w-9">
-                  <span className="sr-only">Weekday</span>
-                </th>
-                {HOURS.map((h) => (
-                  <th key={h} scope="col" className="text-center text-[10px] font-normal text-[#9CA3AF] sm:text-xs">
-                    <span aria-hidden className={labelled.has(h) ? "" : "invisible"}>
-                      {hourLabel(h)}
-                    </span>
-                    <span className="sr-only">{`${String(h).padStart(2, "0")}:00`}</span>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {grid.map((row, d) => (
-                <tr key={d}>
-                  <th scope="row" className="pr-1 text-left text-xs font-normal text-[#9CA3AF]">
-                    <abbr title={WEEKDAYS[d]} className="no-underline">
-                      {WEEKDAYS[d].slice(0, 3)}
-                    </abbr>
-                  </th>
-                  {row.map((cell, h) => {
-                    const kind = heatKind(cell, metric);
-                    const step = stepOf(cell);
-                    const isSelected = selected?.d === d && selected?.h === h;
-                    const info = describe(cell);
-                    return (
-                      <td
-                        key={h}
-                        ref={(el) => {
-                          cellRefs.current[d * 24 + h] = el;
-                        }}
-                        role="gridcell"
-                        tabIndex={focus.d === d && focus.h === h ? 0 : -1}
-                        aria-selected={isSelected}
-                        aria-label={`${info.title}, ${info.value}`}
-                        data-kind={kind}
-                        data-step={step}
-                        onFocus={() => (setFocus({ d, h }), setHovered({ d, h }))}
-                        onClick={() => setSelected(isSelected ? null : { d, h })}
-                        onPointerMove={(e) => {
-                          if (e.pointerType !== "mouse") return;
-                          setHovered({ d, h });
-                          const [x, y] = pointAt(e);
-                          setPopover({ x, y, lines: lines(cell) });
-                        }}
-                        style={kind === "value" ? { backgroundColor: RAMP[step - 1], color: textToneOn(step) } : kind === "zero" ? ZERO_STYLE : NO_DATA_STYLE}
-                        className={cn(
-                          "h-6 rounded-sm text-center text-[11px] font-medium tabular-nums transition-[box-shadow,opacity] duration-150 focus-visible:outline-none motion-reduce:transition-none sm:h-8 lg:h-9",
-                          "hover:shadow-[0_0_0_2px_#050a24,0_0_0_4px_#fff] focus-visible:shadow-[0_0_0_2px_#050a24,0_0_0_4px_#3b82f6]",
-                          isSelected && "shadow-[0_0_0_2px_#050a24,0_0_0_4px_#fff]",
-                          highlight !== null && step !== highlight && "opacity-25"
-                        )}
-                      >
-                        {kind === "value" && <span className={showNumbers ? "" : "sr-only"}>{cell[metric]}</span>}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
+            {vertical ? (
+              <>
+                <thead>
+                  <tr>
+                    <th scope="col" className="w-9">
+                      <span className="sr-only">Hour</span>
+                    </th>
+                    {WEEKDAYS.map((day) => (
+                      <th key={day} scope="col" className="text-center text-xs font-normal text-[#9CA3AF]">
+                        <abbr title={day} className="no-underline">
+                          {day.slice(0, 3)}
+                        </abbr>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {HOURS.map((h) => (
+                    <tr key={h}>
+                      <th scope="row" className="pr-1 text-left text-[11px] font-normal text-[#9CA3AF]">
+                        <span aria-hidden>{hourLabel(h)}</span>
+                        <span className="sr-only">{`${String(h).padStart(2, "0")}:00`}</span>
+                      </th>
+                      {grid.map((_, d) => cellAt(d, h))}
+                    </tr>
+                  ))}
+                </tbody>
+              </>
+            ) : (
+              <>
+                <thead>
+                  <tr>
+                    <th scope="col" className="w-9">
+                      <span className="sr-only">Weekday</span>
+                    </th>
+                    {HOURS.map((h) => (
+                      <th key={h} scope="col" className="text-center text-[10px] font-normal text-[#9CA3AF] sm:text-xs">
+                        <span aria-hidden className={labelled.has(h) ? "" : "invisible"}>
+                          {hourLabel(h)}
+                        </span>
+                        <span className="sr-only">{`${String(h).padStart(2, "0")}:00`}</span>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {grid.map((row, d) => (
+                    <tr key={d}>
+                      <th scope="row" className="pr-1 text-left text-xs font-normal text-[#9CA3AF]">
+                        <abbr title={WEEKDAYS[d]} className="no-underline">
+                          {WEEKDAYS[d].slice(0, 3)}
+                        </abbr>
+                      </th>
+                      {row.map((_, h) => cellAt(d, h))}
+                    </tr>
+                  ))}
+                </tbody>
+              </>
+            )}
           </table>
           <ChartPopover at={popover} bounds={size} />
         </div>
