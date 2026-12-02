@@ -94,6 +94,12 @@ change its password, Discord ID or demo website.
     </td>
   </tr>
   <tr>
+    <td colspan="2" valign="top">
+      <img src="docs/icons/send.svg" width="20" height="20" alt="" /> <b>Webhooks</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Analytica POSTs an event to a server you own when a site goes down or comes back up, when JavaScript errors burst, or when a Web Vital stays poor. Every payload is signed with HMAC-SHA256 so you can prove it came from Analytica, a failed delivery retries up to 6 times with exponential backoff, and every attempt is logged with its status, latency and the response your server sent back. Endpoints that fail 10 times in a row turn themselves off and tell you why. On the Settings tab.
+    </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <img src="docs/icons/chart-line.svg" width="20" height="20" alt="" /> <b>Traffic</b><br />
       Visits, page views, pages per session, people on the site in the last 10 minutes, and a chart by hour or day for any timeframe from the last hour to lifetime.
