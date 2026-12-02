@@ -62,6 +62,7 @@ export default function TrafficHeatmapPanel({ rows, metric, timezone, timeframe,
   const [popover, setPopover] = useState<PopoverAt | null>(null);
   const [highlight, setHighlight] = useState<number | null>(null);
   const cellRefs = useRef<(HTMLTableCellElement | null)[]>([]);
+  const lastPointer = useRef("mouse");
 
   const unit = METRIC_LABEL[metric].many;
   const header = (
@@ -168,7 +169,15 @@ export default function TrafficHeatmapPanel({ rows, metric, timezone, timeframe,
         data-kind={kind}
         data-step={step}
         onFocus={() => (setFocus({ d, h }), setHovered({ d, h }))}
-        onClick={() => setSelected(isSelected ? null : { d, h })}
+        onPointerDown={(e) => (lastPointer.current = e.pointerType)}
+        onClick={(e) => {
+          setSelected(isSelected ? null : { d, h });
+          if (lastPointer.current === "mouse") return; // mouse users already have it on hover
+          // Touch: open the details box on the tapped cell, or close it on a second tap.
+          const frame = frameRef.current!.getBoundingClientRect();
+          const box = e.currentTarget.getBoundingClientRect();
+          setPopover(isSelected ? null : { x: box.left - frame.left + box.width / 2, y: box.top - frame.top + box.height / 2, lines: lines(cell) });
+        }}
         onPointerMove={(e) => {
           if (e.pointerType !== "mouse") return;
           setHovered({ d, h });
@@ -203,7 +212,7 @@ export default function TrafficHeatmapPanel({ rows, metric, timezone, timeframe,
           {insights.quietest && ` Quietest: ${shortSlotLabel(insights.quietest.dow, insights.quietest.hour)}.`}
         </p>
 
-        <div ref={frameRef} className="relative rounded-lg bg-[#050a24] p-2" onPointerLeave={() => (setHovered(null), setPopover(null))}>
+        <div ref={frameRef} className="relative rounded-lg bg-[#050a24] p-2" onPointerLeave={(e) => e.pointerType === "mouse" && (setHovered(null), setPopover(null))}>
           <table role="grid" aria-label={`${unit} by weekday and hour`} className="w-full table-fixed border-separate border-spacing-0.5" onKeyDown={onKeyDown}>
             {vertical ? (
               <>

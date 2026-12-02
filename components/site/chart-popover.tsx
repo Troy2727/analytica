@@ -12,9 +12,9 @@ export interface PopoverAt {
 const OFFSET = 12;
 
 /**
- * Floating tooltip for mouse users, styled like the web-vitals tooltip. It sits
- * 12 px below-right of the pointer and flips or clamps to stay inside the
- * container. Touch never shows it; the readout row is the touch surface.
+ * Floating tooltip, styled like the web-vitals tooltip: on hover for mouse
+ * users, and on the tapped cell for touch. It sits 12 px below-right of the
+ * point and flips or clamps to stay inside the container.
  */
 export default function ChartPopover({ at, bounds }: { at: PopoverAt | null; bounds: { width: number; height: number } }) {
   const ref = useRef<HTMLDivElement>(null);
