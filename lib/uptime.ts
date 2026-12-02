@@ -45,7 +45,7 @@ function ipv4Octets(ip: string): number[] | null {
   return octets.every((o) => o <= 255) ? octets : null;
 }
 
-function privateIpv4([a, b, c, d]: number[]): boolean {
+function privateIpv4([a, b, c]: number[]): boolean {
   return (
     a === 0 || // "this network", 0.0.0.0
     a === 10 ||
@@ -56,8 +56,7 @@ function privateIpv4([a, b, c, d]: number[]): boolean {
     (a === 192 && b === 168) ||
     (a === 192 && b === 0 && c === 0) ||
     (a === 198 && (b === 18 || b === 19)) ||
-    a >= 224 || // multicast and reserved
-    (a === 255 && b === 255 && c === 255 && d === 255)
+    a >= 224 // multicast, reserved, and the 255.255.255.255 broadcast address
   );
 }
 
