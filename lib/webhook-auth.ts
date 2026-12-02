@@ -26,7 +26,7 @@ function bearer(header: string | null): string | null {
 }
 
 /** The caller's user id from the bearer token, validated by Supabase. */
-async function resolveCaller(request: NextRequest): Promise<{ ok: true; db: Db; userId: string } | AuthFailure> {
+export async function resolveCaller(request: NextRequest): Promise<{ ok: true; db: Db; userId: string } | AuthFailure> {
   const token = bearer(request.headers.get("authorization"));
   if (!token) return { ok: false, status: 401, error: "unauthorized" };
 

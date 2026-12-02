@@ -9,6 +9,7 @@ import AlertsPanel from "@/components/site/alerts-panel";
 import DeleteWebsiteButton from "@/components/site/delete-website-button";
 import WebhooksPanel from "@/components/site/webhooks-panel";
 import { DocsLink, Panel } from "@/components/site/panel";
+import ReportsPanel from "@/components/site/reports-panel";
 import ShareLinkPanel from "@/components/site/share-link-panel";
 import TimezoneSetting from "@/components/site/timezone-setting";
 import { downloadCsv } from "@/lib/csv";
@@ -134,6 +135,8 @@ export default function SettingsTab({ domain }: { domain: string }) {
       <AlertsPanel domain={domain} />
 
       <WebhooksPanel domain={domain} />
+
+      <ReportsPanel domain={domain} />
 
       <Panel>
         <CardHeader className="pb-0">
