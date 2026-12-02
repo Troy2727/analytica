@@ -24,3 +24,9 @@ export function flagUrl(countryName: string): string {
   const code = codesByName.get(countryName.toLowerCase()) ?? "un";
   return `https://flagcdn.com/256x192/${code}.png`;
 }
+
+/** Upper-case ISO alpha-2 code for a country name, or null when unknown. */
+export function countryCodeOf(countryName: string): string | null {
+  codesByName ??= buildIndex();
+  return codesByName.get(countryName.toLowerCase())?.toUpperCase() ?? null;
+}

@@ -3,6 +3,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { timeframeStart } from "@/lib/timeframe";
+import type { CountryRow, HeatRow } from "@/lib/audience";
 import type { CustomEvent, Engagement, JsError, LinkEvent, PageView, Visit, WebVital, Website } from "@/types";
 
 export interface SiteData {
@@ -145,4 +146,25 @@ export async function getWebsiteSummaries(userId: string): Promise<WebsiteSummar
       };
     })
   );
+}
+
+export interface AudienceData {
+  countries: CountryRow[];
+  heat: HeatRow[];
+}
+
+/** Visitors by country and the weekday x hour grid, aggregated in the database (migration 019). */
+export async function getAudienceData(domain: string, timeframe: string, asOf: number): Promise<AudienceData> {
+  const range = {
+    p_domain: domain,
+    p_from: (timeframeStart(timeframe, asOf) ?? new Date(0)).toISOString(),
+    p_to: new Date(asOf + 1).toISOString(),
+  };
+  const [countries, heat] = await Promise.all([
+    supabase.rpc("visitor_countries", range),
+    supabase.rpc("traffic_heatmap", range),
+  ]);
+  if (countries.error) throw countries.error;
+  if (heat.error) throw heat.error;
+  return { countries: (countries.data ?? []) as CountryRow[], heat: (heat.data ?? []) as HeatRow[] };
 }
