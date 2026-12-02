@@ -94,6 +94,12 @@ change its password, Discord ID or demo website.
     </td>
   </tr>
   <tr>
+    <td colspan="2" valign="top">
+      <img src="docs/icons/send.svg" width="20" height="20" alt="" /> <b>Webhooks</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Analytica POSTs an event to a server you own when a site goes down or comes back up, when JavaScript errors burst, or when a Web Vital stays poor. Every payload is signed with HMAC-SHA256 so you can prove it came from Analytica, a failed delivery retries up to 6 times with exponential backoff, and every attempt is logged with its status, latency and the response your server sent back. Endpoints that fail 10 times in a row turn themselves off and tell you why. On the Settings tab.
+    </td>
+  </tr>
+  <tr>
     <td width="50%" valign="top">
       <img src="docs/icons/chart-line.svg" width="20" height="20" alt="" /> <b>Traffic</b><br />
       Visits, page views, pages per session, people on the site in the last 10 minutes, and a chart by hour or day for any timeframe from the last hour to lifetime.
@@ -225,6 +231,91 @@ The settings page has the same request as copy-ready JavaScript and Python.
 2. Right-click your name, choose **Copy User ID**, and paste it under **Discord Integration** in settings.
 3. [Invite Analytica Bot](https://discord.com/oauth2/authorize?client_id=1365847380309704714&scope=bot&permissions=0)
    to any server you're in. Discord only delivers DMs from bots you share a server with.
+
+## <img src="docs/icons/send.svg" width="24" height="24" alt="" /> Webhooks
+
+Send Analytica events to your own server. Each site can have up to five HTTPS
+endpoints, and every request is signed so you can prove it came from us.
+
+**Setup**
+
+1. Apply `supabase/migrations/017_webhooks.sql`, then
+   `supabase/migrations/018_webhook_owner_scope.sql`.
+2. Set `WEBHOOK_SECRET_KEY` to a 32-byte base64 key (`openssl rand -base64 32`).
+   It encrypts endpoint secrets at rest. Losing it means every endpoint has to
+   rotate its secret.
+3. Confirm the Vault secret `cron_secret` exists (it already does if uptime
+   monitoring works): migration 017 schedules the dispatcher through it.
+4. In a site's **Settings → Webhooks**, add an endpoint and copy the signing
+   secret. It is shown once and is never retrievable again.
+
+**Events:** `site_down`, `site_up`, `traffic_spike`, `error_burst`,
+`goal_completed`, `web_vital_degraded`.
+
+`traffic_spike` fires when page views in the last 6 hours are at least 3x the
+6 hours before them, and the earlier window had at least 50 views; it respects
+the site's traffic-alert toggle and then waits 24 hours. `goal_completed` fires
+once per goal per 15-minute window, carrying how many sessions converted in
+that window — not one event per conversion. Both are evaluated by
+`lib/webhook-signals.ts` in the monitor's 15-minute block.
+
+**The request**
+
+```http
+POST /your-endpoint HTTP/1.1
+Content-Type: application/json; charset=utf-8
+User-Agent: AnalyticaWebhooks/1.0 (+https://analytica-phi.vercel.app)
+Analytica-Webhook-Id: evt_0123456789abcdef0123456789abcdef
+Analytica-Webhook-Timestamp: 1764547200
+Analytica-Webhook-Signature: v1=<64 hex characters>
+Analytica-Webhook-Event: site_down
+Analytica-Webhook-Attempt: 1
+```
+
+```json
+{
+  "id": "evt_0123456789abcdef0123456789abcdef",
+  "object": "event",
+  "api_version": "1",
+  "type": "site_down",
+  "created_at": "2026-12-01T00:00:00.000Z",
+  "test": false,
+  "site": { "domain": "example.com" },
+  "data": { "status": "down", "reason": "HTTP 503", "since": "2026-12-01T00:00:00.000Z" }
+}
+```
+
+**Verifying a request**
+
+1. Read the body as **raw bytes**, before any JSON parsing. Parsing and
+   re-encoding changes the bytes and breaks the signature.
+2. Read the timestamp and signature headers. Reject with 400 if either is missing.
+3. Reject if the timestamp is more than 5 minutes from your clock, either way.
+4. Build the signed string: the timestamp digits, a period, then the raw body.
+5. Compute HMAC-SHA256 over it with your endpoint secret — the whole string,
+   `whsec_` prefix included — and hex-encode it in lowercase.
+6. Compare against every `v1=` entry in the signature header using a
+   constant-time comparison. Accept if any matches, and ignore entries with any
+   other prefix, so a future scheme won't break your verifier.
+7. De-duplicate on `Analytica-Webhook-Id`. Delivery is at-least-once, so the
+   same event can arrive twice. Keep processed ids for at least 24 hours.
+8. Answer with any 2xx quickly, well under 10 seconds, and do slow work
+   afterwards.
+9. During a secret rotation, accept both secrets for 24 hours. The header
+   carries two entries for that window.
+
+**Retries.** A 5xx, a timeout, a network error, 408, 425 or 429 is retried up to
+six attempts total: after about 1 minute, 5 minutes, 30 minutes, 2 hours and
+6 hours, each with a little jitter. A `Retry-After` header is honoured up to six
+hours. Any other 4xx and any 3xx is final — we never follow redirects, so save
+the final URL. After ten consecutive failed events an endpoint turns itself off
+and the owner is told.
+
+**Safety.** Only public `https` addresses are accepted. Every attempt re-resolves
+the host, refuses the attempt if any address is private, and then connects to the
+vetted address with the resolver pinned, so DNS rebinding can't reach anything
+internal. Requests time out after 10 seconds and we read at most 4 KB of your
+response.
 
 ## <img src="docs/icons/network.svg" width="24" height="24" alt="" /> How it works
 

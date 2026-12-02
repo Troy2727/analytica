@@ -34,7 +34,7 @@ export const THRESHOLDS = {
   spike: { minCount: 10, minSessions: 3, factor: 3, windowMs: HOUR, baselineHours: 24 },
   newError: { minCount: 2, lookbackMs: 7 * 24 * HOUR, maxListed: 5 },
   vitals: { bucketMs: 2 * HOUR, buckets: 3, minSamplesPerBucket: 5 },
-  traffic: { windowMs: 6 * HOUR, minPrevious: 50, dropPercent: 50 },
+  traffic: { windowMs: 6 * HOUR, minPrevious: 50, dropPercent: 50, spikeFactor: 3 },
   cooldownMs: { spike: 6 * HOUR, newErrorFingerprint: 7 * 24 * HOUR, newErrorPerSite: HOUR, vital: 24 * HOUR, traffic: 24 * HOUR },
   dailyCap: 10,
 } as const;
@@ -203,6 +203,32 @@ export function buildUpEmbed(ctx: { domain: string; downtimeMs: number; at: stri
     field("Downtime", formatDuration(ctx.downtimeMs)),
     field("Recovered at", timeOf(ctx.at)),
   ]);
+}
+
+/**
+ * An endpoint turned itself off after too many failed events. The endpoint name
+ * and the error text are the owner's own, but they still go through the markdown
+ * escape so a crafted name can't render links in the DM.
+ */
+export function buildWebhookDisabledEmbed(ctx: {
+  domain: string;
+  endpointName: string;
+  failures: number;
+  lastError: string;
+  at: string;
+}): APIEmbed {
+  return embed(
+    `Webhook turned off: ${ctx.domain}`,
+    `We stopped sending to this endpoint after ${ctx.failures} failed events.`,
+    COLORS.down,
+    ctx.at,
+    [
+      field("Domain", ctx.domain),
+      field("Endpoint", cut(escapeMarkdown(ctx.endpointName), 100)),
+      field("Last error", cut(escapeMarkdown(ctx.lastError), 200)),
+      field("Turn it back on", "Fix the endpoint, then re-enable it in Settings.", false),
+    ]
+  );
 }
 
 export type AlertInput =

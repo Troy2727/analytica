@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { DocsLink, Panel } from "@/components/site/panel";
+import { Switch } from "@/components/site/switch";
 import { resolveSettings, type AlertSettings } from "@/lib/alerts";
 import { isMissingTable, supabase } from "@/lib/supabase";
 import type { AlertEvent } from "@/types";
@@ -41,27 +42,6 @@ function relativeTime(iso: string): string {
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `${hours} h ago`;
   return `${Math.round(hours / 24)} d ago`;
-}
-
-function Switch({ checked, disabled, label, onChange }: { checked: boolean; disabled: boolean; label: string; onChange: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      onClick={onChange}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-black disabled:opacity-50 ${
-        checked ? "bg-gradient-to-r from-blue-400 to-emerald-400" : "bg-navy-800"
-      }`}
-    >
-      <span
-        aria-hidden
-        className={`inline-block size-5 rounded-full bg-white shadow transition-transform duration-150 ${checked ? "translate-x-5" : "translate-x-0.5"}`}
-      />
-    </button>
-  );
 }
 
 /** Per-site alert switches (all on by default) and the history of fired alerts. */
