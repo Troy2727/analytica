@@ -178,7 +178,8 @@ export default function TrafficHeatmapPanel({ rows, metric, timezone, timeframe,
         style={kind === "value" ? { backgroundColor: RAMP[step - 1], color: textToneOn(step) } : kind === "zero" ? ZERO_STYLE : NO_DATA_STYLE}
         className={cn(
           "h-6 rounded-sm text-center text-[11px] font-medium tabular-nums transition-[box-shadow,opacity] duration-150 focus-visible:outline-none motion-reduce:transition-none sm:h-8 lg:h-9",
-          "hover:shadow-[0_0_0_2px_#050a24,0_0_0_4px_#fff] focus-visible:shadow-[0_0_0_2px_#050a24,0_0_0_4px_#3b82f6]",
+          // hover ring only with a real pointer: iOS keeps :hover on the last tapped cell
+          "[@media(hover:hover)]:hover:shadow-[0_0_0_2px_#050a24,0_0_0_4px_#fff] focus-visible:shadow-[0_0_0_2px_#050a24,0_0_0_4px_#3b82f6]",
           isSelected && "shadow-[0_0_0_2px_#050a24,0_0_0_4px_#fff]",
           highlight !== null && step !== highlight && "opacity-25"
         )}
