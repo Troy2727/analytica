@@ -248,10 +248,15 @@ endpoints, and every request is signed so you can prove it came from us.
 4. In a site's **Settings → Webhooks**, add an endpoint and copy the signing
    secret. It is shown once and is never retrievable again.
 
-**Events:** `site_down`, `site_up`, `error_burst`, `web_vital_degraded`.
-`traffic_spike` and `goal_completed` exist in the schema but aren't offered yet,
-because nothing detects them server-side: traffic alerts only look for drops,
-and goals are computed in the browser.
+**Events:** `site_down`, `site_up`, `traffic_spike`, `error_burst`,
+`goal_completed`, `web_vital_degraded`.
+
+`traffic_spike` fires when page views in the last 6 hours are at least 3x the
+6 hours before them, and the earlier window had at least 50 views; it respects
+the site's traffic-alert toggle and then waits 24 hours. `goal_completed` fires
+once per goal per 15-minute window, carrying how many sessions converted in
+that window — not one event per conversion. Both are evaluated by
+`lib/webhook-signals.ts` in the monitor's 15-minute block.
 
 **The request**
 

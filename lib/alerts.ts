@@ -34,7 +34,7 @@ export const THRESHOLDS = {
   spike: { minCount: 10, minSessions: 3, factor: 3, windowMs: HOUR, baselineHours: 24 },
   newError: { minCount: 2, lookbackMs: 7 * 24 * HOUR, maxListed: 5 },
   vitals: { bucketMs: 2 * HOUR, buckets: 3, minSamplesPerBucket: 5 },
-  traffic: { windowMs: 6 * HOUR, minPrevious: 50, dropPercent: 50 },
+  traffic: { windowMs: 6 * HOUR, minPrevious: 50, dropPercent: 50, spikeFactor: 3 },
   cooldownMs: { spike: 6 * HOUR, newErrorFingerprint: 7 * 24 * HOUR, newErrorPerSite: HOUR, vital: 24 * HOUR, traffic: 24 * HOUR },
   dailyCap: 10,
 } as const;

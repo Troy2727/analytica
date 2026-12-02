@@ -12,6 +12,7 @@ import { deliver, evaluateSite, sendWeeklySummaries, type Owner, type Site } fro
 import { buildDownEmbed, buildUpEmbed, resolveSettings, type AlertSettings } from "@/lib/alerts";
 import { supabaseAdmin } from "@/lib/supabase";
 import { enqueueWebhookEvent } from "@/lib/webhook-dispatch";
+import { emitSignals } from "@/lib/webhook-signals";
 import {
   CHECK_TIMEOUT_MS,
   classifyResponse,
@@ -280,6 +281,7 @@ async function run(now: number) {
   // --- Smart alerts, every 15 minutes ---
   const tick = new Date(now);
   let alerts = 0;
+  let signals = 0;
   if (tick.getUTCMinutes() % 15 < 5) {
     for (const site of rotate(sites, Math.floor(now / 900_000))) {
       if (Date.now() - now > ALERT_BUDGET_MS) break;
@@ -287,6 +289,13 @@ async function run(now: number) {
         alerts += await evaluateSite(db, site, settingsOf(site.domain), states.get(site.domain)?.status === "down", now);
       } catch (error) {
         console.error(`Alert evaluation failed for ${site.domain}:`, error);
+      }
+      // Webhook-only signals, in their own try so a failure here can't lose the
+      // alerts above, which have already been recorded and DMed.
+      try {
+        signals += await emitSignals(db, site.domain, settingsOf(site.domain), now);
+      } catch (error) {
+        console.error(`Signal evaluation failed for ${site.domain}:`, error);
       }
     }
   }
@@ -299,7 +308,7 @@ async function run(now: number) {
     }
   }
 
-  return { checked: checked.length, skipped: sites.length - checked.length, transitions: changes.length, alerts };
+  return { checked: checked.length, skipped: sites.length - checked.length, transitions: changes.length, alerts, signals };
 }
 
 /** `items` starting at index `offset % length`, wrapping around. */

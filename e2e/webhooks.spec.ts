@@ -172,8 +172,11 @@ test("names and event lists are bounded", () => {
 
   expect(validateEndpointInput({ name: "ok", url, event_types: [] }).ok).toBe(false);
   expect(validateEndpointInput({ name: "ok", url, event_types: ["nope"] }).ok).toBe(false);
-  // In the schema but nothing fires it yet, so it can't be subscribed to.
-  expect(validateEndpointInput({ name: "ok", url, event_types: ["traffic_spike"] }).ok).toBe(false);
+  // Detected server side since the signals evaluator landed, so subscribable.
+  expect(validateEndpointInput({ name: "ok", url, event_types: ["traffic_spike"] }).ok).toBe(true);
+  expect(validateEndpointInput({ name: "ok", url, event_types: ["goal_completed"] }).ok).toBe(true);
+  // The synthetic test type is still never subscribable.
+  expect(validateEndpointInput({ name: "ok", url, event_types: ["webhook.test"] }).ok).toBe(false);
   expect(validateEndpointInput({ name: "ok", url, event_types: [...AVAILABLE_EVENT_TYPES] }).ok).toBe(true);
 });
 

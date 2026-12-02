@@ -31,16 +31,17 @@ export const EVENT_TYPES = [
 ] as const satisfies readonly WebhookEventType[];
 
 /**
- * The types an owner can subscribe to today. `traffic_spike` and
- * `goal_completed` are in the schema and the type union so adding them later
- * needs no migration, but nothing on the server detects them yet: traffic
- * alerts only look for drops, and goals are computed in the browser. Offering
- * them now would mean a switch that silently never fires.
+ * The types an owner can subscribe to. All six are detected on the server:
+ * four by detection that already ran (uptime transitions, error spikes, poor
+ * Web Vitals), and `traffic_spike` and `goal_completed` by the evaluator in
+ * `lib/webhook-signals.ts`. Nothing here may be a switch that never fires.
  */
 export const AVAILABLE_EVENT_TYPES = [
   "site_down",
   "site_up",
+  "traffic_spike",
   "error_burst",
+  "goal_completed",
   "web_vital_degraded",
 ] as const satisfies readonly WebhookEventType[];
 
