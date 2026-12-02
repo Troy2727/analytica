@@ -31,6 +31,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const runId = await claim(db, id, `manual:${randomUUID()}`, "manual", null, w.from, w.to, null);
   if (!runId) return NextResponse.json({ error: "bad_request" }, { status: 500 });
   const status = await executeRun(db, runId);
-  const { data: run } = await db.from("scheduled_report_runs").select("status, skip_reason, error, recipient_count, delivered_count, stats").eq("id", runId).single();
+  const { data: run } = await db.from("scheduled_report_runs").select("status, skip_reason, error, recipient_count, delivered_count, trigger, created_at, stats").eq("id", runId).single();
   return NextResponse.json({ status, run });
 }
