@@ -6,7 +6,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { generateSecret, isSigningConfigured, NotConfiguredError, secretHint } from "@/lib/webhook-crypto";
 import { requireSiteOwner } from "@/lib/webhook-auth";
-import { createSecret } from "@/lib/webhook-dispatch";
+import { createSecret } from "@/lib/webhook-secrets";
 import { MAX_ENDPOINTS, validateEndpointInput } from "@/lib/webhooks";
 
 export const dynamic = "force-dynamic";

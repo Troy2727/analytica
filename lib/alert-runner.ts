@@ -26,7 +26,7 @@ import {
 import { changeOf } from "@/lib/compare";
 import { sendDiscordDm } from "@/lib/discord";
 import { formatUptime, toWindows } from "@/lib/uptime";
-import { enqueueWebhookEvent } from "@/lib/webhook-dispatch";
+import { enqueueWebhookEvent } from "@/lib/webhook-queue";
 import { formatVital, percentile, valuesOf, VITAL_KEYS, VITALS, type VitalKey } from "@/lib/web-vitals";
 import type { Delivery, WebVital } from "@/types";
 

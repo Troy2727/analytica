@@ -5,7 +5,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isSigningConfigured } from "@/lib/webhook-crypto";
 import { requireEndpointOwner } from "@/lib/webhook-auth";
-import { rotateSecret } from "@/lib/webhook-dispatch";
+import { rotateSecret } from "@/lib/webhook-secrets";
 
 export const dynamic = "force-dynamic";
 

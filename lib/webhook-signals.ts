@@ -21,7 +21,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildSessions } from "@/lib/analytics";
 import { THRESHOLDS, type AlertSettings } from "@/lib/alerts";
 import { goalStats, sessionPaths, type SessionPaths } from "@/lib/goals";
-import { enqueueWebhookEvent } from "@/lib/webhook-dispatch";
+import { enqueueWebhookEvent } from "@/lib/webhook-queue";
 import type { PageView } from "@/types";
 
 type Db = SupabaseClient;

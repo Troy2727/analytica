@@ -5,7 +5,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { requireSiteOwner } from "@/lib/webhook-auth";
-import { queueManualRetry } from "@/lib/webhook-dispatch";
+import { queueManualRetry } from "@/lib/webhook-queue";
 import { supabaseAdmin } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
