@@ -15,6 +15,9 @@ const config: NextConfig = {
     return [
       { source: "/share/:path*", headers: SHARE_HEADERS },
       { source: "/api/share/:path*", headers: SHARE_HEADERS },
+      // Report unsubscribe links carry a token in the same way.
+      { source: "/reports/:path*", headers: SHARE_HEADERS },
+      { source: "/api/reports/unsubscribe/:path*", headers: SHARE_HEADERS },
       // The Audience map asset; its filename carries the version, so it never changes in place.
       { source: "/geo/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
     ];
