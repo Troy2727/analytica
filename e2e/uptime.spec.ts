@@ -50,6 +50,8 @@ test("private, loopback, link-local and metadata addresses are refused", () => {
     "100.64.0.1",
     "0.0.0.0",
     "224.0.0.1",
+    "239.255.255.255", // top of multicast
+    "255.255.255.255", // broadcast: caught by the a >= 224 branch, not a rule of its own
     "::",
     "::1",
     "fe80::1",
