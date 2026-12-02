@@ -64,6 +64,10 @@ export async function requireSiteOwner(request: NextRequest, domain: string): Pr
     .select("id")
     .eq("name", domain)
     .eq("user_id", userId)
+    // Nothing stops one user holding two rows with the same name, so pick the
+    // oldest rather than an arbitrary one: an unordered limit could resolve the
+    // same owner and domain to a different website on each request.
+    .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
   if (siteError) return { ok: false, status: 500, error: "bad_request" };
