@@ -33,7 +33,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const { data: endpoint, error } = await db
     .from("webhook_endpoints")
-    .select("id, domain, name, url, enabled, consecutive_failures")
+    .select("id, website_id, domain, name, url, enabled, consecutive_failures")
     .eq("id", id)
     .maybeSingle();
   if (error) return NextResponse.json({ error: "bad_request" }, { status: 500 });

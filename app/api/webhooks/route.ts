@@ -30,16 +30,18 @@ export async function POST(request: NextRequest) {
 
   const auth = await requireSiteOwner(request, body.domain);
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
-  const { db, domain } = auth;
+  const { db, domain, websiteId } = auth;
 
   const checked = validateEndpointInput(body);
   if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 });
   const { name, url, event_types } = checked.value;
 
+  // The limit is per owner, not per domain, so one owner cannot use up another
+  // owner's allowance on a domain they both hold.
   const { count, error: countError } = await db
     .from("webhook_endpoints")
     .select("id", { count: "exact", head: true })
-    .eq("domain", domain);
+    .eq("website_id", websiteId);
   if (countError) return NextResponse.json({ error: "bad_request" }, { status: 500 });
   if ((count ?? 0) >= MAX_ENDPOINTS) return NextResponse.json({ error: "endpoint_limit" }, { status: 409 });
 
@@ -49,7 +51,7 @@ export async function POST(request: NextRequest) {
 
   const { data: endpoint, error } = await db
     .from("webhook_endpoints")
-    .insert({ domain, name, url, event_types, secret_hint: secretHint(secret) })
+    .insert({ website_id: websiteId, domain, name, url, event_types, secret_hint: secretHint(secret) })
     .select("*")
     .single();
   if (error) {

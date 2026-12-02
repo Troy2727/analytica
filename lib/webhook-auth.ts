@@ -12,12 +12,34 @@ import { supabaseAdmin } from "@/lib/supabase";
 type Db = ReturnType<typeof supabaseAdmin>;
 
 export type AuthFailure = { ok: false; status: 401 | 404 | 500; error: string };
-export type OwnerAuth = { ok: true; db: Db; userId: string; domain: string };
+/**
+ * `websiteId` is the authorization key, not `domain`: `websites.name` has no
+ * unique constraint, so a domain string can belong to several owners while a
+ * website id belongs to exactly one.
+ */
+export type OwnerAuth = { ok: true; db: Db; userId: string; domain: string; websiteId: string };
 
 function bearer(header: string | null): string | null {
   if (!header?.startsWith("Bearer ")) return null;
   const token = header.slice(7).trim();
   return token || null;
+}
+
+/** The caller's user id from the bearer token, validated by Supabase. */
+async function resolveCaller(request: NextRequest): Promise<{ ok: true; db: Db; userId: string } | AuthFailure> {
+  const token = bearer(request.headers.get("authorization"));
+  if (!token) return { ok: false, status: 401, error: "unauthorized" };
+
+  let db: Db;
+  try {
+    db = supabaseAdmin();
+  } catch {
+    return { ok: false, status: 500, error: "not_configured" };
+  }
+
+  const { data, error } = await db.auth.getUser(token);
+  if (error || !data.user) return { ok: false, status: 401, error: "unauthorized" };
+  return { ok: true, db, userId: data.user.id };
 }
 
 /** Same constant-time check and missing-secret behaviour as /api/monitor. */
@@ -33,34 +55,28 @@ export function authorizedCron(header: string | null, secret: string): boolean {
  * no CSRF surface on these routes.
  */
 export async function requireSiteOwner(request: NextRequest, domain: string): Promise<OwnerAuth | AuthFailure> {
-  const token = bearer(request.headers.get("authorization"));
-  if (!token) return { ok: false, status: 401, error: "unauthorized" };
-
-  let db: Db;
-  try {
-    db = supabaseAdmin();
-  } catch {
-    return { ok: false, status: 500, error: "not_configured" };
-  }
-
-  const { data, error } = await db.auth.getUser(token);
-  if (error || !data.user) return { ok: false, status: 401, error: "unauthorized" };
+  const caller = await resolveCaller(request);
+  if (!caller.ok) return caller;
+  const { db, userId } = caller;
 
   const { data: site, error: siteError } = await db
     .from("websites")
-    .select("name")
+    .select("id")
     .eq("name", domain)
-    .eq("user_id", data.user.id)
+    .eq("user_id", userId)
+    .limit(1)
     .maybeSingle();
   if (siteError) return { ok: false, status: 500, error: "bad_request" };
   if (!site) return { ok: false, status: 404, error: "not_found" };
 
-  return { ok: true, db, userId: data.user.id, domain };
+  return { ok: true, db, userId, domain, websiteId: site.id as string };
 }
 
 /**
  * The same check starting from an endpoint id: load the endpoint with the
- * service role, then prove the caller owns its domain.
+ * service role, then prove the caller owns the website it belongs to. Checking
+ * the website id rather than the domain matters, because another account can
+ * hold a `websites` row with the same name.
  */
 export async function requireEndpointOwner(
   request: NextRequest,
@@ -68,25 +84,33 @@ export async function requireEndpointOwner(
 ): Promise<(OwnerAuth & { endpointId: string }) | AuthFailure> {
   if (!/^[0-9a-f-]{36}$/i.test(endpointId)) return { ok: false, status: 404, error: "not_found" };
 
-  const token = bearer(request.headers.get("authorization"));
-  if (!token) return { ok: false, status: 401, error: "unauthorized" };
-
-  let db: Db;
-  try {
-    db = supabaseAdmin();
-  } catch {
-    return { ok: false, status: 500, error: "not_configured" };
-  }
+  const caller = await resolveCaller(request);
+  if (!caller.ok) return caller;
+  const { db, userId } = caller;
 
   const { data: endpoint, error } = await db
     .from("webhook_endpoints")
-    .select("domain")
+    .select("domain, website_id")
     .eq("id", endpointId)
     .maybeSingle();
   if (error) return { ok: false, status: 500, error: "bad_request" };
   if (!endpoint) return { ok: false, status: 404, error: "not_found" };
 
-  const owner = await requireSiteOwner(request, endpoint.domain as string);
-  if (!owner.ok) return owner;
-  return { ...owner, endpointId };
+  const { data: site, error: siteError } = await db
+    .from("websites")
+    .select("id")
+    .eq("id", endpoint.website_id as string)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (siteError) return { ok: false, status: 500, error: "bad_request" };
+  if (!site) return { ok: false, status: 404, error: "not_found" };
+
+  return {
+    ok: true,
+    db,
+    userId,
+    domain: endpoint.domain as string,
+    websiteId: endpoint.website_id as string,
+    endpointId,
+  };
 }

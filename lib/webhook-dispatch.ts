@@ -37,6 +37,7 @@ const UNIQUE_VIOLATION = "23505";
 
 interface EndpointRow {
   id: string;
+  website_id: string;
   domain: string;
   name: string;
   url: string;
@@ -48,6 +49,7 @@ interface DeliveryRow {
   id: string;
   endpoint_id: string;
   event_id: string;
+  website_id: string;
   domain: string;
   event_type: string;
   retry_of: string | null;
@@ -57,6 +59,7 @@ interface DeliveryRow {
 
 interface EventRow {
   id: string;
+  website_id: string;
   domain: string;
   type: string;
   payload: Record<string, unknown>;
@@ -134,47 +137,75 @@ export async function rotateSecret(db: Db, endpointId: string): Promise<string> 
  */
 export async function enqueueWebhookEvent(
   db: Db,
-  input: { domain: string; type: WebhookEventType; data: WebhookEventData; dedupeKey?: string | null; createdAt?: string }
-): Promise<{ eventId: string | null; queued: number }> {
-  const { data: endpoints, error: endpointError } = await db
+  input: {
+    domain: string;
+    type: WebhookEventType;
+    data: WebhookEventData;
+    dedupeKey?: string | null;
+    createdAt?: string;
+    /** Record for this one website only. Omitted, every subscribed owner of the domain gets their own event. */
+    websiteId?: string;
+  }
+): Promise<{ events: number; queued: number }> {
+  let query = db
     .from("webhook_endpoints")
-    .select("id")
+    .select("id, website_id")
     .eq("domain", input.domain)
     .eq("enabled", true)
     .contains("event_types", [input.type]);
+  if (input.websiteId) query = query.eq("website_id", input.websiteId);
+  const { data: endpoints, error: endpointError } = await query;
   if (endpointError) throw endpointError;
   // Nothing subscribes, so there is nothing worth recording.
-  if (!endpoints?.length) return { eventId: null, queued: 0 };
+  if (!endpoints?.length) return { events: 0, queued: 0 };
 
-  const { data: event, error } = await db
-    .from("webhook_events")
-    .insert({
-      domain: input.domain,
-      type: input.type,
-      payload: input.data,
-      dedupe_key: input.dedupeKey ? truncate(input.dedupeKey, 300) : null,
-      ...(input.createdAt ? { created_at: input.createdAt } : {}),
-    })
-    .select("id")
-    .single();
-  if (error) {
-    if (error.code === UNIQUE_VIOLATION) return { eventId: null, queued: 0 };
-    throw error;
+  // One event row per owner. A domain can have several owners, and an event row
+  // is what row-level security authorizes on, so a shared row would be readable
+  // by every owner of the name. The payload is the same; the ownership is not.
+  const byWebsite = new Map<string, string[]>();
+  for (const endpoint of endpoints) {
+    const websiteId = endpoint.website_id as string;
+    byWebsite.set(websiteId, [...(byWebsite.get(websiteId) ?? []), endpoint.id as string]);
   }
 
-  const { error: queueError } = await db.from("webhook_deliveries").insert(
-    endpoints.map((endpoint) => ({
-      endpoint_id: endpoint.id as string,
-      event_id: event.id as string,
-      domain: input.domain,
-      event_type: input.type,
-      attempt: 1,
-      trigger_kind: "event" as const,
-      status: "pending" as const,
-    }))
-  );
-  if (queueError && queueError.code !== UNIQUE_VIOLATION) throw queueError;
-  return { eventId: event.id as string, queued: endpoints.length };
+  let events = 0;
+  let queued = 0;
+  for (const [websiteId, endpointIds] of byWebsite) {
+    const { data: event, error } = await db
+      .from("webhook_events")
+      .insert({
+        website_id: websiteId,
+        domain: input.domain,
+        type: input.type,
+        payload: input.data,
+        dedupe_key: input.dedupeKey ? truncate(input.dedupeKey, 300) : null,
+        ...(input.createdAt ? { created_at: input.createdAt } : {}),
+      })
+      .select("id")
+      .single();
+    if (error) {
+      // Already recorded for this owner; their other endpoints already have rows.
+      if (error.code === UNIQUE_VIOLATION) continue;
+      throw error;
+    }
+    events += 1;
+
+    const { error: queueError } = await db.from("webhook_deliveries").insert(
+      endpointIds.map((endpointId) => ({
+        endpoint_id: endpointId,
+        event_id: event.id as string,
+        website_id: websiteId,
+        domain: input.domain,
+        event_type: input.type,
+        attempt: 1,
+        trigger_kind: "event" as const,
+        status: "pending" as const,
+      }))
+    );
+    if (queueError && queueError.code !== UNIQUE_VIOLATION) throw queueError;
+    queued += endpointIds.length;
+  }
+  return { events, queued };
 }
 
 function requestFor(input: {
@@ -301,7 +332,7 @@ interface DispatchCounts {
 async function processDelivery(db: Db, delivery: DeliveryRow, counts: DispatchCounts, now: number): Promise<void> {
   const { data: endpointData, error: endpointError } = await db
     .from("webhook_endpoints")
-    .select("id, domain, name, url, enabled, consecutive_failures")
+    .select("id, website_id, domain, name, url, enabled, consecutive_failures")
     .eq("id", delivery.endpoint_id)
     .maybeSingle();
   if (endpointError) throw endpointError;
@@ -318,7 +349,7 @@ async function processDelivery(db: Db, delivery: DeliveryRow, counts: DispatchCo
 
   const { data: eventData, error: eventError } = await db
     .from("webhook_events")
-    .select("id, domain, type, payload, created_at")
+    .select("id, website_id, domain, type, payload, created_at")
     .eq("id", delivery.event_id)
     .maybeSingle();
   if (eventError) throw eventError;
@@ -368,6 +399,7 @@ async function processDelivery(db: Db, delivery: DeliveryRow, counts: DispatchCo
   const { error: retryError } = await db.from("webhook_deliveries").insert({
     endpoint_id: delivery.endpoint_id,
     event_id: delivery.event_id,
+    website_id: delivery.website_id,
     domain: delivery.domain,
     event_type: delivery.event_type,
     retry_of: delivery.retry_of ?? delivery.id,
@@ -426,6 +458,7 @@ export async function sendTest(db: Db, endpoint: EndpointRow): Promise<TestResul
   const { data: event, error } = await db
     .from("webhook_events")
     .insert({
+      website_id: endpoint.website_id,
       domain: endpoint.domain,
       type: TEST_EVENT_TYPE,
       payload: { message: "This is a test event from Analytica.", endpoint_id: endpoint.id },
@@ -439,6 +472,7 @@ export async function sendTest(db: Db, endpoint: EndpointRow): Promise<TestResul
     .insert({
       endpoint_id: endpoint.id,
       event_id: event.id as string,
+      website_id: endpoint.website_id,
       domain: endpoint.domain,
       event_type: TEST_EVENT_TYPE,
       attempt: 1,
@@ -477,7 +511,7 @@ export async function queueManualRetry(
 ): Promise<{ ok: true; id: string } | { ok: false; error: "not_found" | "rate_limited" | "bad_request" }> {
   const { data: rowData, error } = await db
     .from("webhook_deliveries")
-    .select("id, endpoint_id, event_id, domain, event_type, retry_of, attempt, status, created_at")
+    .select("id, endpoint_id, event_id, website_id, domain, event_type, retry_of, attempt, status, created_at")
     .eq("id", deliveryId)
     .maybeSingle();
   if (error) throw error;
@@ -514,6 +548,7 @@ export async function queueManualRetry(
     .insert({
       endpoint_id: row.endpoint_id,
       event_id: row.event_id,
+      website_id: row.website_id,
       domain: row.domain,
       event_type: row.event_type,
       retry_of: root,

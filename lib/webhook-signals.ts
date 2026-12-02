@@ -8,6 +8,14 @@
 // is the first time they are evaluated on the server; the matching itself is
 // the same pure code the dashboard uses, so a webhook and the Goals tab can
 // never disagree about what counts as a conversion.
+//
+// Everything here is keyed on `website_id`, never on the domain string. A
+// domain can be held by more than one account (`websites.name` is not unique),
+// and goals belong to one website, so evaluating per domain would put one
+// owner's goal names and URL patterns into another owner's webhook. Page views
+// are domain-keyed and already shared by every owner of the name, so the spike
+// numbers are the same for each of them; the event, its cooldown and its
+// delivery are still per owner.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildSessions } from "@/lib/analytics";
@@ -88,27 +96,13 @@ async function viewsIn(db: Db, domain: string, from: number, to: number): Promis
   return rows;
 }
 
-/**
- * Every goal on the domain. A domain can appear in `websites` once per owner,
- * and endpoints are per domain too, so all of its owners' goals count.
- */
-async function loadGoals(db: Db, domain: string): Promise<GoalRow[]> {
-  const { data: sites, error: siteError } = await db.from("websites").select("id").eq("name", domain);
-  if (siteError) throw siteError;
-  const ids = (sites ?? []).map((site) => site.id as string);
-  if (!ids.length) return [];
-  const { data, error } = await db.from("goals").select("id, name, pattern").in("website_id", ids);
-  if (error) throw error;
-  return (data ?? []) as GoalRow[];
-}
-
-async function emitTrafficSpike(db: Db, domain: string, now: number): Promise<number> {
+async function emitTrafficSpike(db: Db, websiteId: string, domain: string, now: number): Promise<number> {
   // The 24 h cooldown has to live in `webhook_events`: a traffic spike is not an
   // alert kind, so it never writes the `alert_events` row that `lastFired` reads.
   const { data: recent, error } = await db
     .from("webhook_events")
     .select("id")
-    .eq("domain", domain)
+    .eq("website_id", websiteId)
     .eq("type", "traffic_spike")
     .gte("created_at", iso(now - THRESHOLDS.cooldownMs.traffic))
     .limit(1);
@@ -125,6 +119,7 @@ async function emitTrafficSpike(db: Db, domain: string, now: number): Promise<nu
 
   const { queued } = await enqueueWebhookEvent(db, {
     domain,
+    websiteId,
     type: "traffic_spike",
     data: {
       window_hours: span / 3_600_000,
@@ -137,8 +132,15 @@ async function emitTrafficSpike(db: Db, domain: string, now: number): Promise<nu
   return queued ? 1 : 0;
 }
 
-async function emitGoalCompletions(db: Db, domain: string, now: number): Promise<number> {
-  const goals = await loadGoals(db, domain);
+async function emitGoalCompletions(db: Db, websiteId: string, domain: string, now: number): Promise<number> {
+  // This website's goals only. Scoping by domain instead would read every
+  // owner's goals and deliver them to whichever owner subscribed.
+  const { data: goalData, error: goalError } = await db
+    .from("goals")
+    .select("id, name, pattern")
+    .eq("website_id", websiteId);
+  if (goalError) throw goalError;
+  const goals = (goalData ?? []) as GoalRow[];
   if (!goals.length) return 0;
 
   const from = now - SIGNAL_WINDOW_MS;
@@ -153,6 +155,7 @@ async function emitGoalCompletions(db: Db, domain: string, now: number): Promise
   for (const { goal, conversions } of goalConversions(paths, goals)) {
     const { queued } = await enqueueWebhookEvent(db, {
       domain,
+      websiteId,
       type: "goal_completed",
       data: {
         goal: { id: goal.id, name: goal.name, pattern: goal.pattern },
@@ -167,28 +170,46 @@ async function emitGoalCompletions(db: Db, domain: string, now: number): Promise
   return emitted;
 }
 
-/**
- * Evaluate both signals for one site. Returns how many events were recorded.
- * Nothing is computed unless an enabled endpoint actually subscribes, so a site
- * with no webhooks costs one small query instead of counting its page views.
- */
-export async function emitSignals(db: Db, domain: string, settings: AlertSettings, now: number): Promise<number> {
+/** One owner's signals. Nothing is computed unless their own endpoints subscribe. */
+async function emitForWebsite(
+  db: Db,
+  websiteId: string,
+  domain: string,
+  settings: AlertSettings,
+  now: number
+): Promise<number> {
   const { data: endpoints, error } = await db
     .from("webhook_endpoints")
     .select("event_types")
-    .eq("domain", domain)
+    .eq("website_id", websiteId)
     .eq("enabled", true);
   if (error) throw error;
   const subscribed = new Set((endpoints ?? []).flatMap((row) => row.event_types as string[]));
 
   // A spike is a traffic rule, so the site's traffic toggle governs it. Goals
-  // have no toggle, matching the spec: subscribing to the event is the opt-in.
+  // have no toggle: subscribing to the event is the opt-in.
   const wantsSpike = subscribed.has("traffic_spike") && settings.traffic_alerts;
   const wantsGoals = subscribed.has("goal_completed");
   if (!wantsSpike && !wantsGoals) return 0;
 
   let emitted = 0;
-  if (wantsSpike) emitted += await emitTrafficSpike(db, domain, now);
-  if (wantsGoals) emitted += await emitGoalCompletions(db, domain, now);
+  if (wantsSpike) emitted += await emitTrafficSpike(db, websiteId, domain, now);
+  if (wantsGoals) emitted += await emitGoalCompletions(db, websiteId, domain, now);
+  return emitted;
+}
+
+/**
+ * Evaluate both signals for every owner of one domain, each on their own rows.
+ * Returns how many events were recorded. A domain whose owners have no webhooks
+ * costs one small query per owner instead of counting its page views.
+ */
+export async function emitSignals(db: Db, domain: string, settings: AlertSettings, now: number): Promise<number> {
+  const { data: sites, error } = await db.from("websites").select("id").eq("name", domain);
+  if (error) throw error;
+
+  let emitted = 0;
+  for (const site of sites ?? []) {
+    emitted += await emitForWebsite(db, site.id as string, domain, settings, now);
+  }
   return emitted;
 }

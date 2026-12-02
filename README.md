@@ -239,7 +239,8 @@ endpoints, and every request is signed so you can prove it came from us.
 
 **Setup**
 
-1. Apply `supabase/migrations/017_webhooks.sql`.
+1. Apply `supabase/migrations/017_webhooks.sql`, then
+   `supabase/migrations/018_webhook_owner_scope.sql`.
 2. Set `WEBHOOK_SECRET_KEY` to a 32-byte base64 key (`openssl rand -base64 32`).
    It encrypts endpoint secrets at rest. Losing it means every endpoint has to
    rotate its secret.
