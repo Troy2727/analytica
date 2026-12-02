@@ -170,41 +170,51 @@ export async function enqueueWebhookEvent(
 
   let events = 0;
   let queued = 0;
+  // One owner's failure must not drop the owners iterated after them: the
+  // single-insert version this replaced was all-or-nothing, so keep going and
+  // only fail the call if no owner was recorded at all.
+  let failure: unknown = null;
   for (const [websiteId, endpointIds] of byWebsite) {
-    const { data: event, error } = await db
-      .from("webhook_events")
-      .insert({
-        website_id: websiteId,
-        domain: input.domain,
-        type: input.type,
-        payload: input.data,
-        dedupe_key: input.dedupeKey ? truncate(input.dedupeKey, 300) : null,
-        ...(input.createdAt ? { created_at: input.createdAt } : {}),
-      })
-      .select("id")
-      .single();
-    if (error) {
-      // Already recorded for this owner; their other endpoints already have rows.
-      if (error.code === UNIQUE_VIOLATION) continue;
-      throw error;
-    }
-    events += 1;
+    try {
+      const { data: event, error } = await db
+        .from("webhook_events")
+        .insert({
+          website_id: websiteId,
+          domain: input.domain,
+          type: input.type,
+          payload: input.data,
+          dedupe_key: input.dedupeKey ? truncate(input.dedupeKey, 300) : null,
+          ...(input.createdAt ? { created_at: input.createdAt } : {}),
+        })
+        .select("id")
+        .single();
+      if (error) {
+        // Already recorded for this owner; their other endpoints already have rows.
+        if (error.code === UNIQUE_VIOLATION) continue;
+        throw error;
+      }
+      events += 1;
 
-    const { error: queueError } = await db.from("webhook_deliveries").insert(
-      endpointIds.map((endpointId) => ({
-        endpoint_id: endpointId,
-        event_id: event.id as string,
-        website_id: websiteId,
-        domain: input.domain,
-        event_type: input.type,
-        attempt: 1,
-        trigger_kind: "event" as const,
-        status: "pending" as const,
-      }))
-    );
-    if (queueError && queueError.code !== UNIQUE_VIOLATION) throw queueError;
-    queued += endpointIds.length;
+      const { error: queueError } = await db.from("webhook_deliveries").insert(
+        endpointIds.map((endpointId) => ({
+          endpoint_id: endpointId,
+          event_id: event.id as string,
+          website_id: websiteId,
+          domain: input.domain,
+          event_type: input.type,
+          attempt: 1,
+          trigger_kind: "event" as const,
+          status: "pending" as const,
+        }))
+      );
+      if (queueError && queueError.code !== UNIQUE_VIOLATION) throw queueError;
+      queued += endpointIds.length;
+    } catch (error) {
+      console.error(`Recording the ${input.type} webhook event for website ${websiteId} failed:`, error);
+      failure ??= error;
+    }
   }
+  if (failure && events === 0) throw failure;
   return { events, queued };
 }
 
@@ -507,12 +517,18 @@ export async function sendTest(db: Db, endpoint: EndpointRow): Promise<TestResul
  */
 export async function queueManualRetry(
   db: Db,
-  deliveryId: string
+  deliveryId: string,
+  /**
+   * The caller's verified website. Filtering here rather than only in the route
+   * means a future caller cannot forget the check: the row simply isn't found.
+   */
+  websiteId: string
 ): Promise<{ ok: true; id: string } | { ok: false; error: "not_found" | "rate_limited" | "bad_request" }> {
   const { data: rowData, error } = await db
     .from("webhook_deliveries")
     .select("id, endpoint_id, event_id, website_id, domain, event_type, retry_of, attempt, status, created_at")
     .eq("id", deliveryId)
+    .eq("website_id", websiteId)
     .maybeSingle();
   if (error) throw error;
   const row = rowData as (DeliveryRow & { status: string; created_at: string }) | null;
