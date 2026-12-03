@@ -149,6 +149,7 @@ export default function SharedDashboard({ domain, token }: { domain: string; tok
                   engagement={rows.engagement}
                   timeframe={timeframe}
                   activeUsers={state.payload.activeUsers}
+                  markers={state.payload.markers ?? []}
                 />
               </TabsContent>
               <TabsContent value="performance">

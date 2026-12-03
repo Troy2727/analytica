@@ -13,7 +13,10 @@ export const MAX_LIMIT = 50;
 const HOUR_MS = 3_600_000;
 const ERROR_SAMPLE = 1000; // newest error rows grouped by message
 const INCIDENT_LIMIT = 20;
-export const RESOURCES = ["stats", "live", "errors", "performance", "uptime"] as const;
+const MAX_SPAN_MS = 366 * 24 * HOUR_MS; // longest from/to window
+const AUTO_HOURLY_MS = 3 * 24 * HOUR_MS; // interval=auto uses hours up to this span
+const MAX_BUCKETS = 1000;
+export const RESOURCES = ["stats", "live", "errors", "performance", "uptime", "timeseries"] as const;
 export type Resource = (typeof RESOURCES)[number];
 
 export interface Reply {
@@ -28,20 +31,51 @@ export class ApiError extends Error {
 }
 
 export interface Window {
-  period: Period;
+  period: Period | "custom";
   from: string;
   to: string;
   prevFrom: string;
   prevTo: string;
 }
 
-/** The period's window ending now, and the window of the same length before it. */
-export function periodWindow(raw: string | null, now: number): Window {
+/** A time from the query: epoch milliseconds (Grafana's `${__from}`) or an ISO date. */
+function parseTime(raw: string, name: string): number {
+  const ms = /^\d+$/.test(raw) ? Number(raw) : Date.parse(raw);
+  if (!Number.isFinite(ms)) throw new ApiError(400, `${name} must be epoch milliseconds or an ISO date`);
+  return ms;
+}
+
+/**
+ * The window to report on, and the window of the same length before it: the
+ * period ending now, or the exact `from`/`to` range (what Grafana's time picker
+ * sends; `to` is exclusive).
+ */
+export function periodWindow(raw: string | null, now: number, range: { from: string | null; to: string | null } = { from: null, to: null }): Window {
+  const iso = (ms: number) => new Date(ms).toISOString();
+  if (range.from !== null || range.to !== null) {
+    if (raw !== null) throw new ApiError(400, "Use period, or from and to, not both.");
+    if (range.from === null || range.to === null) throw new ApiError(400, "Send both from and to.");
+    const from = parseTime(range.from, "from");
+    const to = parseTime(range.to, "to");
+    if (from >= to) throw new ApiError(400, "from must be before to.");
+    if (to - from > MAX_SPAN_MS) throw new ApiError(400, "from and to can be at most 366 days apart.");
+    return { period: "custom", from: iso(from), to: iso(to), prevFrom: iso(from - (to - from)), prevTo: iso(from) };
+  }
   const period = (raw ?? DEFAULT_PERIOD) as Period;
   if (!(period in PERIODS)) throw new ApiError(400, `period must be one of ${Object.keys(PERIODS).join(", ")}`);
   const span = PERIODS[period] * HOUR_MS;
-  const iso = (ms: number) => new Date(ms).toISOString();
   return { period, from: iso(now - span), to: iso(now + 1), prevFrom: iso(now - 2 * span), prevTo: iso(now - span) };
+}
+
+/** `interval` for timeseries: hour or day; auto picks hours for spans up to 3 days. */
+export function pickBucket(raw: string | null, w: Window): "hour" | "day" {
+  const choice = raw ?? "auto";
+  if (!["auto", "hour", "day"].includes(choice)) throw new ApiError(400, "interval must be one of auto, hour, day");
+  const span = Date.parse(w.to) - Date.parse(w.from);
+  const bucket = choice === "auto" ? (span <= AUTO_HOURLY_MS ? "hour" : "day") : (choice as "hour" | "day");
+  const size = bucket === "hour" ? HOUR_MS : 24 * HOUR_MS;
+  if (Math.ceil(span / size) + 1 > MAX_BUCKETS) throw new ApiError(400, `Too many points (over ${MAX_BUCKETS}); use interval=day.`);
+  return bucket;
 }
 
 /** `limit` from the query: a whole number from 1 to MAX_LIMIT, DEFAULT_LIMIT when absent. */
@@ -219,15 +253,74 @@ async function uptime(db: SupabaseClient, domain: string, w: Window) {
   };
 }
 
+// Grafana's Infinity data source (and most chart tools) read a top-level array
+// of flat rows, so the two answers below are plain arrays.
+
+/** Page views and visitors per UTC hour or day, oldest first, empty buckets as 0. */
+async function timeseries(db: SupabaseClient, domain: string, w: Window, bucket: "hour" | "day") {
+  const { data, error } = await db.rpc("views_timeseries", { p_domain: domain, p_from: w.from, p_to: w.to, p_bucket: bucket });
+  fail(error);
+  return ((data ?? []) as { bucket: string; views: number; visitors: number }[]).map((r) => ({
+    time: new Date(r.bucket).toISOString(),
+    page_views: Number(r.views),
+    visitors: Number(r.visitors),
+  }));
+}
+
+/** One row per site of the key's owner over the window: a report comparing sites. */
+async function grafanaReport(db: SupabaseClient, ownerId: string, w: Window) {
+  const owned = (await sites(db, ownerId)).sites.slice(0, MAX_LIMIT);
+  const rows = await Promise.all(
+    owned.map(async ({ domain }) => {
+      const range = { p_domain: domain, p_from: w.from, p_to: w.to };
+      const [summary, checks, vitals, errorCount] = await Promise.all([
+        db.rpc("report_period_summary", { ...range, p_prev_from: w.prevFrom, p_prev_to: w.prevTo, p_limit: 1 }),
+        db.rpc("report_uptime", range),
+        db.rpc("report_vitals", range),
+        db.from("js_errors").select("*", { count: "exact", head: true }).eq("domain", domain).gte("created_at", w.from).lt("created_at", w.to),
+      ]);
+      fail(summary.error);
+      fail(checks.error);
+      fail(vitals.error);
+      fail(errorCount.error);
+      const s = (summary.data ?? {}) as Record<string, unknown>;
+      const views = Number(s.views ?? 0);
+      const prevViews = Number(s.prev_views ?? 0);
+      const c = ((checks.data ?? []) as { total: number; up: number }[])[0];
+      const total = Number(c?.total ?? 0);
+      const lcp = ((vitals.data ?? []) as { metric: string; p75: number | null }[]).find((v) => v.metric === "lcp")?.p75;
+      return {
+        site: domain,
+        visitors: Number(s.visitors ?? 0),
+        page_views: views,
+        previous_page_views: prevViews,
+        change_percent: change(views, prevViews),
+        uptime_percent: total === 0 ? null : Math.round((Number(c?.up ?? 0) / total) * 10000) / 100,
+        js_errors: errorCount.count ?? 0,
+        lcp_p75_ms: lcp === null || lcp === undefined ? null : Number(lcp),
+      };
+    })
+  );
+  const allViews = rows.reduce((sum, r) => sum + r.page_views, 0);
+  return rows.map((r) => ({ ...r, share_percent: allViews === 0 ? null : Math.round((r.page_views / allViews) * 1000) / 10 }));
+}
+
 /**
- * Routes `/api/v1/<path>`: `sites`, or `sites/<domain>/<resource>` with
- * resource one of RESOURCES. Throws ApiError for client errors.
+ * Routes `/api/v1/<path>`: `sites`, `grafana/report`, or
+ * `sites/<domain>/<resource>` with resource one of RESOURCES. Windowed answers
+ * take `period`, or `from` and `to`. Throws ApiError for client errors.
  */
 export async function handleV1(path: string[], query: URLSearchParams, key: string | null, db: SupabaseClient, now: number): Promise<Reply> {
   if (!key) throw new ApiError(401, "Missing API key. Send it as: Authorization: Bearer <your API key>.");
   const ownerId = await ownerOf(db, key);
 
+  const range = { from: query.get("from"), to: query.get("to") };
+
   if (path.length === 1 && path[0] === "sites") return { status: 200, body: await sites(db, ownerId) };
+
+  if (path.length === 2 && path[0] === "grafana" && path[1] === "report") {
+    return { status: 200, body: await grafanaReport(db, ownerId, periodWindow(query.get("period"), now, range)) };
+  }
 
   if (path.length === 3 && path[0] === "sites") {
     const [, domain, resource] = path;
@@ -235,7 +328,8 @@ export async function handleV1(path: string[], query: URLSearchParams, key: stri
       throw new ApiError(404, `Unknown resource "${resource}". Use one of: ${RESOURCES.join(", ")}.`);
     }
     const limit = parseLimit(query.get("limit"));
-    const w = resource === "live" ? null : periodWindow(query.get("period"), now);
+    const w = resource === "live" ? null : periodWindow(query.get("period"), now, range);
+    const bucket = resource === "timeseries" ? pickBucket(query.get("interval"), w!) : null;
     await ownSite(db, ownerId, domain);
     switch (resource as Resource) {
       case "stats":
@@ -248,6 +342,8 @@ export async function handleV1(path: string[], query: URLSearchParams, key: stri
         return { status: 200, body: await performance(db, domain, w!) };
       case "uptime":
         return { status: 200, body: await uptime(db, domain, w!) };
+      case "timeseries":
+        return { status: 200, body: await timeseries(db, domain, w!, bucket!) };
     }
   }
 

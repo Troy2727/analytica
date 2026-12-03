@@ -68,7 +68,7 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-function Occurrence({ row, now }: { row: JsError; now: number }) {
+function Occurrence({ row, now, onOpenSession }: { row: JsError; now: number; onOpenSession?: (id: string) => void }) {
   const location = errorLocation(row);
   const browser = row.browser_name || "Unknown";
   const os = row.operating_system || "Unknown";
@@ -98,6 +98,15 @@ function Occurrence({ row, now }: { row: JsError; now: number }) {
         <span className="min-w-0 truncate text-blue-300" title={row.page}>
           /{pathOf(row.page)}
         </span>
+        {onOpenSession && row.client_session_id && (
+          <button
+            type="button"
+            className="ml-auto text-blue-400 underline-offset-2 hover:text-blue-300 hover:underline"
+            onClick={() => onOpenSession(row.client_session_id!)}
+          >
+            View the visit
+          </button>
+        )}
       </div>
       {row.stack || location ? (
         <div className="space-y-2">
@@ -121,7 +130,17 @@ function Occurrence({ row, now }: { row: JsError; now: number }) {
   );
 }
 
-function ErrorCard({ group, counts, now }: { group: ErrorGroup; counts: number[]; now: number }) {
+function ErrorCard({
+  group,
+  counts,
+  now,
+  onOpenSession,
+}: {
+  group: ErrorGroup;
+  counts: number[];
+  now: number;
+  onOpenSession?: (id: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(OCCURRENCES_STEP);
   const occurrences = group.occurrences.length;
@@ -159,7 +178,7 @@ function ErrorCard({ group, counts, now }: { group: ErrorGroup; counts: number[]
         <div id={panelId} className="space-y-3 border-t border-navy-800 p-4">
           <ul className="space-y-3">
             {group.occurrences.slice(0, shown).map((row) => (
-              <Occurrence key={row.id} row={row} now={now} />
+              <Occurrence key={row.id} row={row} now={now} onOpenSession={onOpenSession} />
             ))}
           </ul>
           {shown < occurrences && (
@@ -177,7 +196,16 @@ function ErrorCard({ group, counts, now }: { group: ErrorGroup; counts: number[]
  * JavaScript errors from visitors' browsers, grouped by name and message: occurrences
  * over time, how many sessions hit each, and every occurrence with its stack trace.
  */
-export default function ErrorsTab({ errors, asOf }: { errors: JsError[]; asOf: number }) {
+export default function ErrorsTab({
+  errors,
+  asOf,
+  onOpenSession,
+}: {
+  errors: JsError[];
+  asOf: number;
+  /** Opens the visit an occurrence happened in (Sessions tab). */
+  onOpenSession?: (id: string) => void;
+}) {
   const [page, setPage] = useState(0);
   const groups = useMemo(() => groupErrors(errors), [errors]);
   const start = useMemo(() => Math.min(...errors.map((row) => Date.parse(row.created_at)), asOf), [errors, asOf]);
@@ -213,7 +241,13 @@ export default function ErrorsTab({ errors, asOf }: { errors: JsError[]; asOf: n
         <CardContent className="space-y-4 p-4 sm:p-6">
           <ul className="space-y-3">
             {visible.map((group) => (
-              <ErrorCard key={group.key} group={group} counts={sparkline(group.occurrences, start, asOf, BARS)} now={asOf} />
+              <ErrorCard
+                key={group.key}
+                group={group}
+                counts={sparkline(group.occurrences, start, asOf, BARS)}
+                now={asOf}
+                onOpenSession={onOpenSession}
+              />
             ))}
           </ul>
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-neutral-400">

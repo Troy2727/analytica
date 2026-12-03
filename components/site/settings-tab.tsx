@@ -8,10 +8,12 @@ import InstallSnippet from "@/components/install-snippet";
 import AlertsPanel from "@/components/site/alerts-panel";
 import DeleteWebsiteButton from "@/components/site/delete-website-button";
 import ImportPanel from "@/components/site/import-panel";
+import DeployMarkersPanel from "@/components/site/deploy-markers-panel";
 import WebhooksPanel from "@/components/site/webhooks-panel";
 import { DocsLink, Panel } from "@/components/site/panel";
 import ReportsPanel from "@/components/site/reports-panel";
 import ShareLinkPanel from "@/components/site/share-link-panel";
+import StatusPagePanel from "@/components/site/status-page-panel";
 import TimezoneSetting from "@/components/site/timezone-setting";
 import { downloadCsv } from "@/lib/csv";
 import { supabase } from "@/lib/supabase";
@@ -133,9 +135,13 @@ export default function SettingsTab({ domain, importReturn }: { domain: string; 
 
       <ShareLinkPanel domain={domain} />
 
+      <StatusPagePanel domain={domain} />
+
       <AlertsPanel domain={domain} />
 
       <WebhooksPanel domain={domain} />
+
+      <DeployMarkersPanel domain={domain} />
 
       <ReportsPanel domain={domain} />
 

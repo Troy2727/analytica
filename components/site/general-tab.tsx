@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   ArrowBigUpDash,
@@ -29,6 +29,7 @@ import { ChangeBadge } from "@/components/site/change-badge";
 import { CompareToggle } from "@/components/site/compare-toggle";
 import { FilterBar } from "@/components/site/filter-bar";
 import { Switch } from "@/components/site/switch";
+import MarkersPanel from "@/components/site/markers-panel";
 import TrafficChart, { type ChartComparison, type Series } from "@/components/site/traffic-chart";
 import type { Comparison } from "@/hooks/useComparison";
 import useUrlFilters from "@/hooks/useUrlFilters";
@@ -67,11 +68,13 @@ import {
   type Totals,
   totalsOf,
 } from "@/lib/imported";
+import type { Marker, SharedMarker } from "@/lib/markers";
 import { getActiveUsers } from "@/lib/queries";
-import { withinTimeframe } from "@/lib/timeframe";
+import { timeframeStart, withinTimeframe } from "@/lib/timeframe";
 import type { Engagement, LinkEvent, PageView, Tally, Visit } from "@/types";
 
 const ACTIVE_USERS_REFRESH_MS = 60_000;
+const HIGHLIGHT_MS = 1_200;
 
 function Flag({ country }: { country: string }) {
   return (
@@ -166,6 +169,9 @@ export default function GeneralTab({
   activeUsers: fixedActiveUsers,
   linkEvents: allLinkEvents,
   imported,
+  markers: allMarkers = [],
+  onMarkersChange,
+  belowChart,
 }: {
   domain: string;
   pageViews: PageView[];
@@ -179,6 +185,12 @@ export default function GeneralTab({
   activeUsers?: number;
   /** History imported from Google Analytics for the timeframe (owner view only). */
   imported?: ImportedSummary | null;
+  /** Deploys and other moments on the chart. */
+  markers?: (Marker | SharedMarker)[];
+  /** Owner view: lets the Markers panel add and delete. */
+  onMarkersChange?: (markers: Marker[]) => void;
+  /** Owner-only panels shown under the traffic chart (the shared view passes none). */
+  belowChart?: React.ReactNode;
 }) {
   const [filters, setFilters] = useUrlFilters();
   // Filters narrow every number, chart and card to the matching sessions, in both periods.
@@ -211,6 +223,22 @@ export default function GeneralTab({
   const [activeUsers, setActiveUsers] = useState(0);
   const [countriesOnly, setCountriesOnly] = useState(false);
   const [series, setSeries] = useState<Series>("pageViews");
+  const [highlightAt, setHighlightAt] = useState<string | null>(null);
+  const chartRef = useRef<HTMLDivElement>(null);
+  const since = timeframeStart(timeframe, comparison?.windows?.currentEnd)?.getTime() ?? null;
+  const markers = useMemo(
+    () => (since === null ? allMarkers : allMarkers.filter((m) => Date.parse(m.at) >= since)),
+    [allMarkers, since]
+  );
+  const pickMarker = (marker: SharedMarker) => {
+    setHighlightAt(marker.at);
+    chartRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  useEffect(() => {
+    if (!highlightAt) return;
+    const timer = setTimeout(() => setHighlightAt(null), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [highlightAt]);
 
   useEffect(() => {
     if (fixedActiveUsers !== undefined) return;
@@ -366,17 +394,25 @@ export default function GeneralTab({
         <StatTile icon={Clock} label="Active Users (~10 mins)" value={fixedActiveUsers ?? activeUsers} />
       </div>
 
-      <div className="my-6">
-        <TrafficChart
-          pageViews={pageViews}
-          visits={visits}
-          timeframe={timeframe}
-          series={series}
-          onSeriesChange={setSeries}
-          comparison={chartComparison}
-          imported={currentImported?.daily}
-        />
+      <div className="my-6 space-y-6">
+        <div ref={chartRef}>
+          <TrafficChart
+            pageViews={pageViews}
+            visits={visits}
+            timeframe={timeframe}
+            series={series}
+            onSeriesChange={setSeries}
+            comparison={chartComparison}
+            imported={currentImported?.daily}
+            markers={markers}
+            highlightAt={highlightAt}
+            domain={domain}
+          />
+        </div>
+        <MarkersPanel domain={domain} markers={markers} onChange={onMarkersChange} onPick={pickMarker} />
       </div>
+
+      {belowChart && <div className="my-6">{belowChart}</div>}
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <RankedList title="Top Pages" icon={BarChart2} rows={filterable("page", pageRows)} />

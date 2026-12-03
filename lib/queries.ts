@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { timeframeStart } from "@/lib/timeframe";
 import type { CountryRow, HeatRow } from "@/lib/audience";
 import type { ImportedSummary } from "@/lib/imported";
+import type { Marker } from "@/lib/markers";
 import type { CustomEvent, Engagement, JsError, LinkEvent, PageView, Visit, WebVital, Website } from "@/types";
 
 export interface SiteData {
@@ -17,6 +18,7 @@ export interface SiteData {
   jsErrors: JsError[];
   /** Finished Google Analytics imports in the timeframe (null before migration 023). */
   imported: ImportedSummary | null;
+  markers: Marker[];
   asOf: number; // the moment the timeframe was measured back from
 }
 
@@ -31,7 +33,9 @@ export async function getSiteData(domain: string, timeframe: string): Promise<Si
   let links = supabase.from("link_events").select("*").eq("domain", domain).order("created_at", { ascending: false });
   let vitals = supabase.from("web_vitals").select("*").eq("domain", domain);
   let errors = supabase.from("js_errors").select("*").eq("domain", domain).order("created_at", { ascending: false });
+  let markers = supabase.from("markers").select("id, at, label, kind, source, link").eq("domain", domain).order("at");
   if (since) {
+    markers = markers.gte("at", since);
     vitals = vitals.gte("created_at", since);
     views = views.gte("created_at", since);
     visits = visits.gte("created_at", since);
@@ -45,7 +49,7 @@ export async function getSiteData(domain: string, timeframe: string): Promise<Si
     .eq("website_id", domain)
     .order("created_at", { ascending: false });
 
-  const [v, s, e, g, l, w, j, imported] = await Promise.all([
+  const [v, s, e, g, l, w, j, imported, m] = await Promise.all([
     views.returns<PageView[]>(),
     visits.returns<Visit[]>(),
     events.returns<CustomEvent[]>(),
@@ -54,6 +58,7 @@ export async function getSiteData(domain: string, timeframe: string): Promise<Si
     vitals.returns<WebVital[]>(),
     errors.returns<JsError[]>(),
     getImportedSummary(domain, since ? Date.parse(since) : null, null),
+    markers.returns<Marker[]>(),
   ]);
   const error = v.error ?? s.error ?? e.error;
   if (error) throw new Error(error.message);
@@ -63,6 +68,7 @@ export async function getSiteData(domain: string, timeframe: string): Promise<Si
   if (l.error) console.error("Link events query failed:", l.error.message);
   if (w.error) console.error("Web vitals query failed:", w.error.message); // before migration 013
   if (j.error) console.error("JavaScript errors query failed:", j.error.message); // before migration 014
+  if (m.error) console.error("Markers query failed:", m.error.message); // before migration 022
 
   return {
     pageViews: v.data ?? [],
@@ -73,6 +79,7 @@ export async function getSiteData(domain: string, timeframe: string): Promise<Si
     webVitals: w.data ?? [],
     jsErrors: j.data ?? [],
     imported,
+    markers: m.data ?? [],
     asOf,
   };
 }
