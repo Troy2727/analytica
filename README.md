@@ -286,9 +286,7 @@ Optional attributes on the script tag:
 | `data-errors="false"` | Don't record JavaScript errors |
 
 <p align="center">
-  <a href="https://github.com/Troy2727/analytica/blob/main/docs/diagrams/renders/tracking-flow.gif" title="Click to see full size">
-    <img src="docs/diagrams/renders/tracking-flow.gif" alt="How a page view is tracked" width="100%" />
-  </a>
+  <img src="docs/diagrams/renders/tracking-flow.gif" alt="How a page view is tracked" width="100%" />
   <br />
   <p align="center"><sub>Click the diagram to see it full size.</sub></p>
 </p>
@@ -330,9 +328,7 @@ curl -X POST https://analytica-phi.vercel.app/api/events \
 The settings page has the same request as copy-ready JavaScript and Python.
 
 <p align="center">
-  <a href="https://github.com/Troy2727/analytica/blob/main/docs/diagrams/renders/custom-events-flow.gif" title="Click to see full size">
-    <img src="docs/diagrams/renders/custom-events-flow.gif" alt="How a custom event is handled" width="100%" />
-  </a>
+  <img src="docs/diagrams/renders/custom-events-flow.gif" alt="How a custom event is handled" width="100%" />
   <br />
   <p align="center"><sub>Click the diagram to see it full size.</sub></p>
 </p>
@@ -473,9 +469,7 @@ sites and a page-views chart, all following Grafana's time picker. The dashboard
 ## <img src="docs/icons/network.svg" width="24" height="24" alt="" /> How it works
 
 <p align="center">
-  <a href="https://github.com/Troy2727/analytica/blob/main/docs/diagrams/renders/architecture.gif" title="Click to see full size">
-    <img src="docs/diagrams/renders/architecture.gif" alt="Architecture" width="100%" />
-  </a>
+  <img src="docs/diagrams/renders/architecture.gif" alt="Architecture" width="100%" />
   <br />
   <p align="center"><sub>Click the diagram to see it full size.</sub></p>
 </p>
@@ -505,9 +499,7 @@ sites and a page-views chart, all following Grafana's time picker. The dashboard
 Tracked rows are linked to a website by its domain, not by a foreign key:
 
 <p align="center">
-  <a href="https://github.com/Troy2727/analytica/blob/main/docs/diagrams/renders/data-model.gif" title="Click to see full size">
-    <img src="docs/diagrams/renders/data-model.gif" alt="Database tables" width="100%" />
-  </a>
+  <img src="docs/diagrams/renders/data-model.gif" alt="Database tables" width="100%" />
   <br />
   <p align="center"><sub>Click the diagram to see it full size.</sub></p>
 </p>
