@@ -148,6 +148,7 @@ export default function GeneralTab({
   comparison,
   activeUsers: fixedActiveUsers,
   linkEvents: allLinkEvents,
+  belowChart,
 }: {
   domain: string;
   pageViews: PageView[];
@@ -159,6 +160,8 @@ export default function GeneralTab({
   comparison?: Comparison;
   /** A known count (shared view); without it the owner view polls for one. */
   activeUsers?: number;
+  /** Owner-only panels shown under the traffic chart (the shared view passes none). */
+  belowChart?: React.ReactNode;
 }) {
   const [filters, setFilters] = useUrlFilters();
   // Filters narrow every number, chart and card to the matching sessions, in both periods.
@@ -311,6 +314,8 @@ export default function GeneralTab({
           comparison={chartComparison}
         />
       </div>
+
+      {belowChart && <div className="my-6">{belowChart}</div>}
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <RankedList title="Top Pages" icon={BarChart2} rows={filterable("page", pageRows)} />

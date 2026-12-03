@@ -1,10 +1,11 @@
 // Smart alerts: the rules /api/monitor evaluates on each site's own analytics
-// (error spikes, new error types, poor real-user Web Vitals, traffic drops),
+// (error spikes, new error types, poor real-user Web Vitals, traffic below its
+// normal range, health-target budget burn),
 // their cooldowns, and the Discord messages for alerts and uptime changes.
 // Pure: no database or network access here.
 
 import type { APIEmbed, APIEmbedField } from "discord-api-types/v10";
-import { changeOf } from "@/lib/compare";
+import { formatBudget, formatBurn, formatMinutes, formatTarget, KINDS, type BurnLevel, type HealthKind } from "@/lib/health-targets";
 import { formatDuration } from "@/lib/uptime";
 import { formatVital, percentile, rate, valuesOf, VITALS, type VitalKey } from "@/lib/web-vitals";
 import type { AlertEvent, WebVital } from "@/types";
@@ -34,7 +35,8 @@ export const THRESHOLDS = {
   spike: { minCount: 10, minSessions: 3, factor: 3, windowMs: HOUR, baselineHours: 24 },
   newError: { minCount: 2, lookbackMs: 7 * 24 * HOUR, maxListed: 5 },
   vitals: { bucketMs: 2 * HOUR, buckets: 3, minSamplesPerBucket: 5 },
-  traffic: { windowMs: 6 * HOUR, minPrevious: 50, dropPercent: 50, spikeFactor: 3 },
+  // Used by the traffic_spike webhook signal; the drop alert lives in lib/traffic-forecast.ts.
+  traffic: { windowMs: 6 * HOUR, minPrevious: 50, spikeFactor: 3 },
   cooldownMs: { spike: 6 * HOUR, newErrorFingerprint: 7 * 24 * HOUR, newErrorPerSite: HOUR, vital: 24 * HOUR, traffic: 24 * HOUR },
   dailyCap: 10,
 } as const;
@@ -141,16 +143,6 @@ export function detectPoorVitals(rows: WebVital[], key: VitalKey, now: number) {
   return { fire, p75: percentile(all, 75), samples: all.length, bucketP75s };
 }
 
-// --- Traffic ---
-
-/** Page views in the last 6 h at most half of the same 6 h a week earlier (which had enough views). */
-export function detectTrafficDrop(current: number, previous: number, siteDown: boolean) {
-  const change = changeOf("relative", current, previous);
-  const fire =
-    !siteDown && previous >= THRESHOLDS.traffic.minPrevious && change !== null && change <= -THRESHOLDS.traffic.dropPercent;
-  return { fire, change };
-}
-
 // --- Cooldowns ---
 
 export function isCoolingDown(lastFiredAt: string | null, cooldownMs: number, now: number): boolean {
@@ -235,7 +227,19 @@ export type AlertInput =
   | { kind: "error_spike"; domain: string; occurrences: number; baselinePerHour: number; sessions: number; top: { name: string; message: string } | null }
   | { kind: "new_error"; domain: string; groups: FingerprintGroup[] }
   | { kind: "poor_vital"; domain: string; key: VitalKey; p75: number; samples: number; worst: number | null }
-  | { kind: "traffic_drop"; domain: string; current: number; previous: number; change: number };
+  | { kind: "traffic_drop"; domain: string; actual: number; expected: number; lower: number; upper: number; hours: number }
+  | {
+      kind: "budget_burn";
+      domain: string;
+      targetKind: HealthKind;
+      level: BurnLevel;
+      target: number;
+      windowDays: number;
+      burn: number;
+      remaining: number | null;
+    };
+
+const BURN_WINDOW: Record<BurnLevel, string> = { fast: "last hour", slow: "last 6 hours" };
 
 /** One line for the alert history list. */
 export function alertSummary(input: AlertInput): string {
@@ -249,7 +253,9 @@ export function alertSummary(input: AlertInput): string {
     case "poor_vital":
       return `${VITALS[input.key].label} p75 ${formatVital(input.key, input.p75)} over 6 h (poor above ${formatVital(input.key, VITALS[input.key].poor)})`;
     case "traffic_drop":
-      return `${input.current} page views in 6 h vs ${input.previous} a week earlier (${input.change}%)`;
+      return `${input.actual} page views in ${input.hours} h; expected about ${input.expected} (normal ${input.lower}–${input.upper})`;
+    case "budget_burn":
+      return `${KINDS[input.targetKind].label} budget burning ${formatBurn(input.burn)} too fast (${BURN_WINDOW[input.level]}); ${formatBudget(input.remaining)} left`;
   }
 }
 
@@ -262,7 +268,9 @@ export function alertTitle(input: AlertInput): string {
     case "poor_vital":
       return `${VITALS[input.key].label} is poor on ${input.domain}`;
     case "traffic_drop":
-      return `Traffic drop on ${input.domain}`;
+      return `Traffic below normal on ${input.domain}`;
+    case "budget_burn":
+      return `${KINDS[input.targetKind].label} target at risk on ${input.domain}`;
   }
 }
 
@@ -299,12 +307,28 @@ export function buildAlertEmbed(input: AlertInput, at: string): APIEmbed {
         field("Worst 2 h", formatVital(input.key, input.worst)),
       ]);
     case "traffic_drop":
-      return embed(title, "Page views are well below the same time last week.", COLORS.info, at, [
+      return embed(title, "Page views are below the range we expect for this time of day and week.", COLORS.info, at, [
         domain,
-        field("Last 6 h", String(input.current)),
-        field("Same 6 h last week", String(input.previous)),
-        field("Change", `${input.change}%`),
+        field(`Last ${input.hours} h`, String(input.actual)),
+        field("Expected", `about ${input.expected}`),
+        field("Normal range", `${input.lower}–${input.upper}`),
       ]);
+    case "budget_burn":
+      return embed(
+        title,
+        `The room for failure is being used up ${formatBurn(input.burn)} faster than the target allows.`,
+        input.level === "fast" ? COLORS.down : COLORS.warning,
+        at,
+        [
+          domain,
+          field("Target", `${formatTarget(input.target)} over ${input.windowDays} d`),
+          field("Budget left", formatBudget(input.remaining)),
+          field(`Burn rate (${BURN_WINDOW[input.level]})`, formatBurn(input.burn)),
+          ...(input.remaining !== null && input.remaining > 0
+            ? [field("Gone at this pace in", formatMinutes((input.remaining * input.windowDays * 1440) / input.burn))]
+            : []),
+        ]
+      );
   }
 }
 
