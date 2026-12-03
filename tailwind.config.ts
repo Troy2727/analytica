@@ -88,7 +88,6 @@ const config: Config = {
         "live-pulse-fast": "live-pulse-fast 1s ease-in-out infinite",
         "row-in": "row-in 0.16s cubic-bezier(0.16, 1, 0.3, 1) both",
         "new-tag-settle": "new-tag-settle 2s ease-out forwards",
-        "row-tint-out": "row-tint-out 0.5s ease-out 7.5s forwards",
         "dot-ring": "dot-ring 1.2s ease-out forwards",
       },
       keyframes: {
@@ -135,9 +134,6 @@ const config: Config = {
         "new-tag-settle": {
           "0%, 70%": { opacity: "1" },
           "100%": { opacity: "0.6" },
-        },
-        "row-tint-out": {
-          to: { backgroundColor: "transparent", borderLeftColor: "transparent" },
         },
         "dot-ring": {
           from: { transform: "translate(-50%, -50%) scale(0.6)", opacity: "0.8" },

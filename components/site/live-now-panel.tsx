@@ -8,7 +8,7 @@ import LiveStatusChip from "@/components/site/live-status-chip";
 import { DocsLink, Panel } from "@/components/site/panel";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { LiveVisitors } from "@/hooks/useLiveVisitors";
-import { LIVE_WINDOW_SECONDS } from "@/lib/live-visitors";
+import { LIVE_WINDOW_SECONDS, shownStatus } from "@/lib/live-visitors";
 
 const ANNOUNCE_MS = 15_000;
 const minutes = LIVE_WINDOW_SECONDS / 60;
@@ -19,7 +19,11 @@ const minutes = LIVE_WINDOW_SECONDS / 60;
  * github.com/barvian/number-flow). All timers live in useLiveVisitors.
  */
 export default function LiveNowPanel({ live }: { live: LiveVisitors }) {
-  const { status, snapshot, rows, lastOkAt, offset, clientNow, retryNow } = live;
+  const { snapshot, rows, lastOkAt, offset, resuming, retryNow } = live;
+  const clientNow = useNow();
+  // A connected panel that hasn't heard back for a while is shown as reconnecting,
+  // except right after the tab comes back, while its catch-up request is out.
+  const status = resuming ? live.status : shownStatus(live.status, lastOkAt, clientNow);
   const announced = useAnnouncement(status === "connected" || status === "reconnecting" ? snapshot?.visitors ?? null : null);
 
   if (status === "notSetUp") {
@@ -115,6 +119,21 @@ export default function LiveNowPanel({ live }: { live: LiveVisitors }) {
       </CardContent>
     </Panel>
   );
+}
+
+/** Client time, ticking once a second while the tab is visible. Local to the panel so the rest of the tab doesn't re-render. */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = () => document.visibilityState === "visible" && setNow(Date.now());
+    const timer = setInterval(tick, 1_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
+  return now;
 }
 
 /** The count for screen readers: only when it changed, at most every 15 s. */

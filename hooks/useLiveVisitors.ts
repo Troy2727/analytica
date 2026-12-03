@@ -12,7 +12,6 @@ import {
   initialConnection,
   mergeFeed,
   nextConnection,
-  shownStatus,
   type Connection,
   type ConnectionEvent,
   type FeedEntry,
@@ -33,8 +32,8 @@ export interface LiveVisitors {
   lastOkAt: number | null;
   /** Server time minus client time, in ms. */
   offset: number;
-  /** Client time, ticking once a second while the tab is visible. */
-  clientNow: number;
+  /** The tab just became visible again and the catch-up request hasn't answered yet. */
+  resuming: boolean;
   retryNow: () => void;
 }
 
@@ -50,7 +49,7 @@ export default function useLiveVisitors(domain: string): LiveVisitors {
   const [rings, setRings] = useState<{ codes: string[]; at: number }>({ codes: [], at: 0 });
   const [lastOkAt, setLastOkAt] = useState<number | null>(null);
   const [offset, setOffset] = useState(0);
-  const [clientNow, setClientNow] = useState(() => Date.now());
+  const [resuming, setResuming] = useState(false);
 
   const conn = useRef<Connection>(initialConnection);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -97,6 +96,7 @@ export default function useLiveVisitors(domain: string): LiveVisitors {
     // A newer request, a hidden tab or an unmount already took over.
     if (id !== seq.current || inFlight.current !== controller) return;
     inFlight.current = null;
+    setResuming(false);
 
     if (result.error || !result.data) {
       if (missing(result.error)) {
@@ -121,7 +121,6 @@ export default function useLiveVisitors(domain: string): LiveVisitors {
     setSnapshot(snap);
     setOffset(off);
     setLastOkAt(now);
-    setClientNow(now);
     apply({ type: "success" });
     schedule(backoffMs(0));
   }, [domain, apply, schedule, stop]);
@@ -135,6 +134,10 @@ export default function useLiveVisitors(domain: string): LiveVisitors {
     setConnection(initialConnection);
     setSnapshot(null);
     setRows([]);
+    setRings({ codes: [], at: 0 });
+    setLastOkAt(null);
+    setOffset(0);
+    setResuming(false);
     attempt();
 
     const onVisibility = () => {
@@ -142,7 +145,7 @@ export default function useLiveVisitors(domain: string): LiveVisitors {
         seq.current++;
         stop();
       } else {
-        setClientNow(Date.now());
+        setResuming(true);
         attempt();
       }
     };
@@ -151,13 +154,9 @@ export default function useLiveVisitors(domain: string): LiveVisitors {
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
-    const tick = setInterval(() => {
-      if (document.visibilityState === "visible") setClientNow(Date.now());
-    }, 1_000);
     return () => {
       seq.current++;
       stop();
-      clearInterval(tick);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
@@ -165,13 +164,13 @@ export default function useLiveVisitors(domain: string): LiveVisitors {
   }, [attempt, apply, stop]);
 
   return {
-    status: shownStatus(connection.status, lastOkAt, clientNow),
+    status: connection.status,
     snapshot,
     rows,
     rings,
     lastOkAt,
     offset,
-    clientNow,
+    resuming,
     retryNow: attempt,
   };
 }

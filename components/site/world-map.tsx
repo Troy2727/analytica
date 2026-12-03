@@ -83,7 +83,8 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
   const located = useMemo(() => countries.filter((c) => centroids.has(c.code)), [countries, centroids]);
   const [activeRings, setActiveRings] = useState<{ codes: string[]; at: number } | null>(null);
   useEffect(() => {
-    if (!rings?.codes.length || reducedMotion) return;
+    // Only fresh rings: a map mounted later (switching to Live now) must not replay an old one.
+    if (!rings?.codes.length || reducedMotion || Date.now() - rings.at >= RING_MS) return;
     setActiveRings({ codes: rings.codes.filter((c) => centroids.has(c)), at: rings.at });
     const t = setTimeout(() => setActiveRings(null), RING_MS);
     return () => clearTimeout(t);

@@ -273,6 +273,24 @@ test.describe("live now panel", () => {
     await expect(page.getByText("Visitor map")).toBeVisible();
   });
 
+  test("E15 a new page view rings its country once, and toggling back does not replay it", async ({ page }) => {
+    const rows = seed();
+    const de = [{ country_code: "DE", country: null, views: 1, sessions: 1 }];
+    await scriptLive(page, [
+      () => snap(1, rows, de),
+      () => snap(2, [row("ring1", Date.now(), { country: "Germany", country_code: "DE" }), ...rows], de),
+      () => snap(2, rows, de),
+    ]);
+    await openAudience(page);
+    await page.getByRole("button", { name: "Live now", exact: true }).click();
+    await expect(page.getByTestId("live-ring")).toHaveCount(1, { timeout: 8_000 });
+    await expect(page.getByTestId("live-ring")).toHaveCount(0, { timeout: 3_000 });
+    await page.getByRole("button", { name: "Overall", exact: true }).click();
+    await page.getByRole("button", { name: "Live now", exact: true }).click();
+    await page.waitForTimeout(500);
+    await expect(page.getByTestId("live-ring")).toHaveCount(0);
+  });
+
   test("E16-E17 no sideways scroll on a phone in any state, and no motion when reduced", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: "reduce" });
