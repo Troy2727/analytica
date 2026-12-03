@@ -438,7 +438,7 @@ websites on that key's account. A site on another account answers with the same 
 each app with your key filled in. For Claude Code it's one command:
 
 ```bash
-claude mcp add --scope user --env ANALYTICA_API_KEY=YOUR_API_KEY analytica -- npx -y --package=https://analytica-phi.vercel.app/cli/analytica-cli-0.1.0.tgz analytica-mcp
+claude mcp add --scope user analytica --env ANALYTICA_API_KEY=YOUR_API_KEY -- npx -y --package=https://analytica-phi.vercel.app/cli/analytica-cli-0.1.0.tgz analytica-mcp
 ```
 
 Then ask things like "How did example.com do this week?" or "Any new errors?". The MCP server has six tools:

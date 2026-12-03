@@ -34,7 +34,7 @@ export function setups(origin: string, apiKey: string | null): Setup[] {
       label: "Claude Code",
       where: "Run once in a terminal. It's saved for all your projects.",
       language: "bash",
-      code: `claude mcp add --scope user --env ANALYTICA_API_KEY=${key} --env ANALYTICA_URL=${origin} analytica -- npx ${args.join(" ")}`,
+      code: `claude mcp add --scope user analytica --env ANALYTICA_API_KEY=${key} --env ANALYTICA_URL=${origin} -- npx ${args.join(" ")}`,
       windows: "On Windows, put cmd /c before npx.",
     },
     {

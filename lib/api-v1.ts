@@ -131,7 +131,7 @@ async function ownSite(db: SupabaseClient, ownerId: string, domain: string): Pro
   const { data, error } = await db.from("websites").select("id").eq("name", domain).eq("user_id", ownerId).limit(1);
   fail(error);
   // Same answer for "doesn't exist" and "not yours", so a key can't probe other accounts.
-  if (!data?.length) throw new ApiError(404, `No site named ${domain} on this account. List yours with /api/v1/sites.`);
+  if (!data?.length) throw new ApiError(404, `No site named ${domain} on this account. See your sites with "analytica sites", the list_sites tool or /api/v1/sites.`);
 }
 
 async function sites(db: SupabaseClient, ownerId: string) {

@@ -37,7 +37,7 @@ Periods: `24h`, `7d`, `30d`, `90d`, `1y`.
 Analytica's Settings page, under **Connect your AI**, shows the setup for each app with your key filled in. For example, Claude Code:
 
 ```bash
-claude mcp add --scope user --env ANALYTICA_API_KEY=YOUR_API_KEY analytica -- npx -y --package=https://analytica-phi.vercel.app/cli/analytica-cli-0.1.0.tgz analytica-mcp
+claude mcp add --scope user analytica --env ANALYTICA_API_KEY=YOUR_API_KEY -- npx -y --package=https://analytica-phi.vercel.app/cli/analytica-cli-0.1.0.tgz analytica-mcp
 ```
 
 Tools: `list_sites`, `get_stats`, `get_live_visitors`, `get_errors`, `get_performance`, `get_uptime`.
