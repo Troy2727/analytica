@@ -15,6 +15,8 @@ const config: NextConfig = {
     return [
       { source: "/share/:path*", headers: SHARE_HEADERS },
       { source: "/api/share/:path*", headers: SHARE_HEADERS },
+      // Status pages too: anyone may hold the link, but only the owner hands it out.
+      { source: "/status/:path*", headers: SHARE_HEADERS },
       // Report unsubscribe links carry a token in the same way.
       { source: "/reports/:path*", headers: SHARE_HEADERS },
       { source: "/api/reports/unsubscribe/:path*", headers: SHARE_HEADERS },
