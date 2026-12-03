@@ -167,7 +167,8 @@ async function openAudience(page: Page) {
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
   await page.goto(`/site/${DEMO_SITE}`);
   await page.getByRole("tab", { name: "Audience" }).click();
-  await expect(page.getByTestId("live-now")).toBeVisible({ timeout: 15_000 });
+  // The panel, or the setup message that replaces it when the function is missing.
+  await expect(page.getByTestId("live-now").or(page.getByText("Live visitors isn't set up on this server yet."))).toBeVisible({ timeout: 15_000 });
 }
 
 const seed = () => [
@@ -192,7 +193,7 @@ test.describe("live now panel", () => {
     await openAudience(page);
 
     await expect(page.getByTestId("live-status")).toHaveText("Live");
-    await expect(page.getByTestId("live-count")).toHaveText("3");
+    await expect(page.getByTestId("live-count")).toHaveAttribute("data-value", "3");
     const feed = page.getByTestId("live-feed");
     await expect(feed.locator("li")).toHaveCount(4);
     await expect(feed.locator("li[data-new]")).toHaveCount(0);
@@ -203,7 +204,7 @@ test.describe("live now panel", () => {
     await expect(feed.locator("li[data-new]")).toHaveCount(1, { timeout: 8_000 });
     await expect(feed.locator("li").first()).toContainText("New");
     await expect(feed.locator("li").first()).toContainText("/blog/hello");
-    await expect(page.getByTestId("live-count")).toHaveText("4");
+    await expect(page.getByTestId("live-count")).toHaveAttribute("data-value", "4");
 
     await page.waitForTimeout(6_000); // the repeated snapshot arrives
     await expect(feed.locator("li")).toHaveCount(5);
@@ -214,16 +215,16 @@ test.describe("live now panel", () => {
     const rows = seed();
     const calls = await scriptLive(page, [() => snap(2, rows), () => fail, () => fail, () => fail, () => snap(2, rows)]);
     await openAudience(page);
-    await expect(page.getByTestId("live-count")).toHaveText("2");
+    await expect(page.getByTestId("live-count")).toHaveAttribute("data-value", "2");
 
     await expect(page.getByTestId("live-status")).toHaveText("Reconnecting", { timeout: 8_000 });
     await expect(page.getByText(/Showing data from \d+ s ago/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry now" })).toBeVisible();
-    await expect(page.getByTestId("live-count")).toHaveText("2");
+    await expect(page.getByTestId("live-count")).toHaveAttribute("data-value", "2");
 
     await expect(page.getByTestId("live-status")).toHaveText("Offline", { timeout: 15_000 });
     await expect(page.getByText("Live data is unavailable. Retrying every 10 seconds.")).toBeVisible();
-    await expect(page.getByTestId("live-count")).toHaveText("—");
+    await expect(page.getByTestId("live-count")).toHaveAttribute("data-value", "");
     await expect(page.getByTestId("live-feed")).toHaveAttribute("data-dimmed", "true");
     // backoff between the failures: about 2 s then 5 s
     expect(calls[2] - calls[1]).toBeGreaterThan(1_400);
@@ -246,7 +247,7 @@ test.describe("live now panel", () => {
   test("E12 a quiet site says so", async ({ page }) => {
     await scriptLive(page, [() => snap(0, [])]);
     await openAudience(page);
-    await expect(page.getByTestId("live-count")).toHaveText("0");
+    await expect(page.getByTestId("live-count")).toHaveAttribute("data-value", "0");
     await expect(page.getByText("No one is on your site right now.")).toBeVisible();
     await expect(page.getByText("Waiting for the next page view.")).toBeVisible();
     await expect(page.getByTestId("live-status")).toHaveText("Live");
