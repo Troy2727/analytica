@@ -213,23 +213,23 @@ change its password, Discord ID or demo website.
       <sub>Sessions: open any visit to see where it came from, its page speed and its journey.</sub>
     </td>
     <td width="50%" valign="top">
-      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/status-page.png"><img src="docs/screenshots/status-page.png" alt="Public status page with 90 daily uptime bars" /></a><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/status-page.gif"><img src="docs/screenshots/status-page.gif" alt="Public status page, hovering daily uptime bars to show each day, including the 20-minute outage" /></a><br />
       <sub>The public status page: up now, 90 days of daily bars, past outages.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/markers.png"><img src="docs/screenshots/markers.png" alt="Traffic chart with five markers and the markers list" /></a><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/markers.gif"><img src="docs/screenshots/markers.gif" alt="Traffic chart, hovering each marker pin to show its card, then turning markers off and on" /></a><br />
       <sub>Markers: deploys, campaigns and incidents pinned on the traffic chart.</sub>
     </td>
     <td width="50%" valign="top">
-      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/expected-traffic.png"><img src="docs/screenshots/expected-traffic.png" alt="Expected traffic chart with a normal range and a dip below it" /></a><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/expected-traffic.gif"><img src="docs/screenshots/expected-traffic.gif" alt="Expected traffic chart, hovering hours against their normal range, including the dip below it" /></a><br />
       <sub>Expected traffic: each hour against its normal range, with a 3-hour dip flagged.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/email-reports.png"><img src="docs/screenshots/email-reports.png" alt="Email reports panel with a weekly report to three people" /></a><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/email-reports.gif"><img src="docs/screenshots/email-reports.gif" alt="Email reports panel with a weekly report to three people, then its email preview" /></a><br />
       <sub>Email reports: a weekly summary to three inboxes.</sub>
     </td>
     <td width="50%" valign="top">
@@ -239,7 +239,7 @@ change its password, Discord ID or demo website.
   </tr>
   <tr>
     <td colspan="2">
-      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/imported-history.png"><img src="docs/screenshots/imported-history.png" alt="Lifetime traffic chart with almost three years of imported history" /></a><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/imported-history.gif"><img src="docs/screenshots/imported-history.gif" alt="Lifetime traffic chart with imported history, hovering days, then hiding and showing the imported history" /></a><br />
       <sub>Lifetime view with the imported Google Analytics history before Analytica's own data.</sub>
     </td>
   </tr>
