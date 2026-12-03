@@ -61,7 +61,10 @@ export default function LiveNowPanel({ live }: { live: LiveVisitors }) {
             ) : (
               <>
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <p data-testid="live-count" className="text-4xl font-semibold tracking-tight text-white tabular-nums sm:text-5xl">
+                  <p
+                    data-testid="live-count"
+                    data-value={status === "offline" || !snapshot ? "" : snapshot.visitors}
+                    className="text-4xl font-semibold tracking-tight text-white tabular-nums sm:text-5xl">
                     {status === "offline" || !snapshot ? (
                       <span aria-label="unavailable">&mdash;</span>
                     ) : (
