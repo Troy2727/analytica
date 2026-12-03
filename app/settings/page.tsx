@@ -3,6 +3,7 @@
 import { Key } from "lucide-react";
 import { useEffect, useState } from "react";
 import ApiExamples from "@/components/api-examples";
+import ConnectAi from "@/components/connect-ai";
 import CopyButton from "@/components/copy-button";
 import Loading from "@/components/loading";
 import { DocsLink } from "@/components/site/panel";
@@ -37,7 +38,7 @@ function Section({ title, description, children }: { title: string; description?
   );
 }
 
-/** API key, Discord notifications, and examples for the custom events API. */
+/** API key, AI app setup, Discord notifications, and examples for the custom events API. */
 export default function SettingsPage() {
   const { user } = useUser({ required: true });
   const { toast } = useToast();
@@ -109,6 +110,13 @@ export default function SettingsPage() {
           <p className="text-sm text-neutral-400">
             Read the <DocsLink>GitHub documentation</DocsLink> for detailed guides.
           </p>
+        </Section>
+
+        <Section
+          title="Connect your AI"
+          description="Use Analytica from Claude, Codex, Gemini, Cursor or your terminal: ask about traffic, live visitors, errors, speed and uptime."
+        >
+          <ConnectAi apiKey={account.api ?? null} />
         </Section>
 
         <Section
