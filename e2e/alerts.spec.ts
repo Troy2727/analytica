@@ -9,7 +9,6 @@ import {
   detectErrorSpike,
   detectNewErrors,
   detectPoorVitals,
-  detectTrafficDrop,
   errorFingerprint,
   fingerprintGroups,
   isCoolingDown,
@@ -97,14 +96,6 @@ test("CLS uses its own poor threshold", () => {
   expect(detectPoorVitals(rows.map((r) => ({ ...r, cls: "0.2" })), "cls", NOW).fire).toBe(false);
 });
 
-test("a traffic drop is half or less of last week with enough views, unless the site is down", () => {
-  expect(detectTrafficDrop(49, 100, false)).toEqual({ fire: true, change: -51 });
-  expect(detectTrafficDrop(50, 100, false).fire).toBe(true);
-  expect(detectTrafficDrop(51, 100, false).fire).toBe(false);
-  expect(detectTrafficDrop(10, 49, false).fire).toBe(false);
-  expect(detectTrafficDrop(0, 100, true).fire).toBe(false);
-});
-
 test("cooldowns and the daily cap", () => {
   expect(isCoolingDown(null, HOUR, NOW)).toBe(false);
   expect(isCoolingDown(new Date(NOW - HOUR + 1000).toISOString(), HOUR, NOW)).toBe(true);
@@ -156,9 +147,28 @@ test("Discord messages: titles, fields and length limits", () => {
   expect(lcp.title).toBe("LCP is poor on site.test");
   expect(lcp.fields?.find((f) => f.name === "Poor above")?.value).toBe("4.00 s");
 
-  expect(alertSummary({ kind: "traffic_drop", domain: "site.test", current: 20, previous: 80, change: -75 })).toBe(
-    "20 page views in 6 h vs 80 a week earlier (-75%)"
-  );
+  const traffic = { kind: "traffic_drop", domain: "site.test", actual: 41, expected: 120, lower: 85, upper: 155, hours: 3 } as const;
+  expect(alertSummary(traffic)).toBe("41 page views in 3 h; expected about 120 (normal 85–155)");
+  const trafficEmbed = buildAlertEmbed(traffic, at);
+  expect(trafficEmbed.title).toBe("Traffic below normal on site.test");
+  expect(trafficEmbed.fields?.map((f) => f.name)).toEqual(["Domain", "Last 3 h", "Expected", "Normal range"]);
+
+  const burn = {
+    kind: "budget_burn",
+    domain: "site.test",
+    targetKind: "uptime",
+    level: "fast",
+    target: 99.5,
+    windowDays: 28,
+    burn: 16.6,
+    remaining: 0.5,
+  } as const;
+  expect(alertSummary(burn)).toBe("Uptime budget burning 17× too fast (last hour); 50.0% left");
+  const burnEmbed = buildAlertEmbed(burn, at);
+  expect(burnEmbed.title).toBe("Uptime target at risk on site.test");
+  // 50% of 28 days' budget at 16.6× ≈ 20 h left
+  expect(burnEmbed.fields?.find((f) => f.name === "Gone at this pace in")?.value).toBe("20 h 14 min");
+  expect(buildAlertEmbed({ ...burn, remaining: -0.1 }, at).fields?.some((f) => f.name === "Gone at this pace in")).toBe(false);
 
   const sites = Array.from({ length: 10 }, (_, i) => ({
     domain: `s${i}.test`,

@@ -8,17 +8,19 @@ const SITE_URL = "https://analytica-phi.vercel.app";
 
 /**
  * Analytica tracks its own site with the same script customers install, plus
- * Vercel Analytics. Neither runs on share links, whose URLs carry a secret token.
+ * Vercel Analytics. Neither runs on share links or status pages, whose URLs carry a secret token.
  */
+const SECRET_PATH = /^\/(share|status)\//;
+
 export default function SelfTracking() {
   const pathname = usePathname();
-  // A bad share token renders not-found, where usePathname() no longer reports
-  // the /share/ URL, so the browser's own location is checked too.
+  // A bad token renders not-found, where usePathname() no longer reports the
+  // token URL, so the browser's own location is checked too.
   const browserPath = typeof window === "undefined" ? "" : window.location.pathname;
-  if (pathname.startsWith("/share/") || browserPath.startsWith("/share/")) return null;
+  if (SECRET_PATH.test(pathname) || SECRET_PATH.test(browserPath)) return null;
   return (
     <>
-      <Analytics beforeSend={(event) => (event.url.includes("/share/") ? null : event)} />
+      <Analytics beforeSend={(event) => (/\/(share|status)\//.test(event.url) ? null : event)} />
       <Script defer data-domain="analytica-phi.vercel.app" src={`${SITE_URL}/tracking-script.js`} />
     </>
   );

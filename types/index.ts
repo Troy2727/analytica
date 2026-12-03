@@ -180,7 +180,7 @@ export interface UptimeEvent {
 /** A fired smart alert (`alert_events`). */
 export interface AlertEvent {
   id: string;
-  kind: "error_spike" | "new_error" | "poor_vital" | "traffic_drop" | "weekly_summary";
+  kind: "error_spike" | "new_error" | "poor_vital" | "traffic_drop" | "weekly_summary" | "budget_burn";
   key: string | null;
   title: string;
   detail: { summary?: string } & Record<string, unknown>;

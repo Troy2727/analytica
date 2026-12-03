@@ -9,8 +9,10 @@ import AudienceTab from "@/components/site/audience-tab";
 import DaySummary from "@/components/site/day-summary";
 import ErrorsTab from "@/components/site/errors-tab";
 import EventsTab from "@/components/site/events-tab";
+import ExpectedTrafficPanel from "@/components/site/expected-traffic-panel";
 import GeneralTab from "@/components/site/general-tab";
 import GoalsTab from "@/components/site/goals-tab";
+import HealthTab from "@/components/site/health-tab";
 import PerformanceTab from "@/components/site/performance-tab";
 import SessionsTab from "@/components/site/sessions-tab";
 import SettingsTab from "@/components/site/settings-tab";
@@ -30,6 +32,7 @@ const TABS = [
   { value: "sessions", label: "Sessions" },
   { value: "goals", label: "Goals" },
   { value: "performance", label: "Performance" },
+  { value: "health", label: "Health" },
   { value: "errors", label: "Errors" },
   { value: "custom-events", label: "Events" },
   { value: "settings", label: "Settings" },
@@ -180,6 +183,7 @@ export default function SitePage() {
               comparison={comparison}
               markers={data.markers}
               onMarkersChange={(markers) => setData({ ...data, markers })}
+              belowChart={<ExpectedTrafficPanel domain={domain} />}
             />
           </TabsContent>
           <TabsContent value="audience">
@@ -193,6 +197,9 @@ export default function SitePage() {
           </TabsContent>
           <TabsContent value="performance">
             <PerformanceTab domain={domain} webVitals={data.webVitals} />
+          </TabsContent>
+          <TabsContent value="health">
+            <HealthTab domain={domain} />
           </TabsContent>
           <TabsContent value="errors">
             <ErrorsTab errors={data.jsErrors} asOf={data.asOf} onOpenSession={openSession} />

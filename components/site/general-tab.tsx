@@ -153,6 +153,7 @@ export default function GeneralTab({
   linkEvents: allLinkEvents,
   markers: allMarkers = [],
   onMarkersChange,
+  belowChart,
 }: {
   domain: string;
   pageViews: PageView[];
@@ -168,6 +169,8 @@ export default function GeneralTab({
   markers?: (Marker | SharedMarker)[];
   /** Owner view: lets the Markers panel add and delete. */
   onMarkersChange?: (markers: Marker[]) => void;
+  /** Owner-only panels shown under the traffic chart (the shared view passes none). */
+  belowChart?: React.ReactNode;
 }) {
   const [filters, setFilters] = useUrlFilters();
   // Filters narrow every number, chart and card to the matching sessions, in both periods.
@@ -342,6 +345,8 @@ export default function GeneralTab({
         </div>
         <MarkersPanel domain={domain} markers={markers} onChange={onMarkersChange} onPick={pickMarker} />
       </div>
+
+      {belowChart && <div className="my-6">{belowChart}</div>}
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <RankedList title="Top Pages" icon={BarChart2} rows={filterable("page", pageRows)} />
