@@ -1,6 +1,7 @@
 // Browser-side reads. They run with the signed-in user's session, so RLS
 // only returns rows for websites that user owns.
 
+import { allRows } from "@/lib/all-rows";
 import { supabase } from "@/lib/supabase";
 import { timeframeStart } from "@/lib/timeframe";
 import type { CountryRow, HeatRow } from "@/lib/audience";
@@ -27,36 +28,49 @@ export async function getSiteData(domain: string, timeframe: string): Promise<Si
   const asOf = Date.now();
   const since = timeframeStart(timeframe, asOf)?.toISOString();
 
-  let views = supabase.from("page_views").select("*").eq("domain", domain);
-  let visits = supabase.from("visits").select("*").eq("website_id", domain);
-  let engagement = supabase.from("page_engagement").select("*").eq("domain", domain);
-  let links = supabase.from("link_events").select("*").eq("domain", domain).order("created_at", { ascending: false });
-  let vitals = supabase.from("web_vitals").select("*").eq("domain", domain);
-  let errors = supabase.from("js_errors").select("*").eq("domain", domain).order("created_at", { ascending: false });
+  const views = () => {
+    const q = supabase.from("page_views").select("*").eq("domain", domain).order("id");
+    return (since ? q.gte("created_at", since) : q).returns<PageView[]>();
+  };
+  const visits = () => {
+    const q = supabase.from("visits").select("*").eq("website_id", domain).order("session_id");
+    return (since ? q.gte("created_at", since) : q).returns<Visit[]>();
+  };
+  const engagement = () => {
+    const q = supabase.from("page_engagement").select("*").eq("domain", domain).order("id");
+    return (since ? q.gte("created_at", since) : q).returns<Engagement[]>();
+  };
+  const links = () => {
+    const q = supabase.from("link_events").select("*").eq("domain", domain).order("created_at", { ascending: false }).order("id");
+    return (since ? q.gte("created_at", since) : q).returns<LinkEvent[]>();
+  };
+  const vitals = () => {
+    const q = supabase.from("web_vitals").select("*").eq("domain", domain).order("id");
+    return (since ? q.gte("created_at", since) : q).returns<WebVital[]>();
+  };
+  const errors = () => {
+    const q = supabase.from("js_errors").select("*").eq("domain", domain).order("created_at", { ascending: false }).order("id");
+    return (since ? q.gte("created_at", since) : q).returns<JsError[]>();
+  };
   let markers = supabase.from("markers").select("id, at, label, kind, source, link").eq("domain", domain).order("at");
-  if (since) {
-    markers = markers.gte("at", since);
-    vitals = vitals.gte("created_at", since);
-    views = views.gte("created_at", since);
-    visits = visits.gte("created_at", since);
-    engagement = engagement.gte("created_at", since);
-    links = links.gte("created_at", since);
-    errors = errors.gte("created_at", since);
-  }
-  const events = supabase
-    .from("events")
-    .select("*")
-    .eq("website_id", domain)
-    .order("created_at", { ascending: false });
+  if (since) markers = markers.gte("at", since);
+  const events = () =>
+    supabase
+      .from("events")
+      .select("*")
+      .eq("website_id", domain)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .returns<CustomEvent[]>();
 
   const [v, s, e, g, l, w, j, imported, m] = await Promise.all([
-    views.returns<PageView[]>(),
-    visits.returns<Visit[]>(),
-    events.returns<CustomEvent[]>(),
-    engagement.returns<Engagement[]>(),
-    links.returns<LinkEvent[]>(),
-    vitals.returns<WebVital[]>(),
-    errors.returns<JsError[]>(),
+    allRows(views),
+    allRows(visits),
+    allRows(events),
+    allRows(engagement),
+    allRows(links),
+    allRows(vitals),
+    allRows(errors),
     getImportedSummary(domain, since ? Date.parse(since) : null, null),
     markers.returns<Marker[]>(),
   ]);
@@ -114,8 +128,12 @@ export async function getPeriodData(domain: string, start: number, end: number):
   const from = new Date(start).toISOString();
   const to = new Date(end).toISOString();
   const [v, s, imported] = await Promise.all([
-    supabase.from("page_views").select("*").eq("domain", domain).gte("created_at", from).lt("created_at", to).returns<PageView[]>(),
-    supabase.from("visits").select("*").eq("website_id", domain).gte("created_at", from).lt("created_at", to).returns<Visit[]>(),
+    allRows(() =>
+      supabase.from("page_views").select("*").eq("domain", domain).gte("created_at", from).lt("created_at", to).order("id").returns<PageView[]>()
+    ),
+    allRows(() =>
+      supabase.from("visits").select("*").eq("website_id", domain).gte("created_at", from).lt("created_at", to).order("session_id").returns<Visit[]>()
+    ),
     getImportedSummary(domain, start, end),
   ]);
   const error = v.error ?? s.error;

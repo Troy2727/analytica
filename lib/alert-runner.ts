@@ -22,6 +22,7 @@ import {
   type ErrorGroupCount,
   type WeeklySiteSummary,
 } from "@/lib/alerts";
+import { allRows } from "@/lib/all-rows";
 import { changeOf } from "@/lib/compare";
 import { sendDiscordDm } from "@/lib/discord";
 import { burnKey, checkBurn, HEALTH, remainingBudget, type HealthTarget, type SeriesPoint } from "@/lib/health-targets";
@@ -206,13 +207,15 @@ export async function evaluateSite(
 
     if (occurrences >= THRESHOLDS.spike.minCount && !isCoolingDown(lastFired("error_spike"), THRESHOLDS.cooldownMs.spike, now)) {
       const baseline = (await errorGroups(db, domain, hourAgo - DAY, hourAgo)).reduce((sum, g) => sum + g.occurrences, 0);
-      const { data: sessionRows, error } = await db
-        .from("js_errors")
-        .select("client_session_id")
-        .eq("domain", domain)
-        .gte("created_at", iso(hourAgo))
-        .order("created_at", { ascending: false })
-        .limit(1000);
+      const { data: sessionRows, error } = await allRows(() =>
+        db
+          .from("js_errors")
+          .select("client_session_id")
+          .eq("domain", domain)
+          .gte("created_at", iso(hourAgo))
+          .order("id")
+          .returns<{ client_session_id: string | null }[]>()
+      );
       if (error) throw error;
       const ids = (sessionRows ?? []).map((r) => r.client_session_id as string | null);
       const sessions = new Set(ids.filter(Boolean)).size + ids.filter((id) => !id).length;

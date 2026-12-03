@@ -2,6 +2,7 @@
 // Uses the service role, so every query here is scoped to the one website the
 // token resolved to, and returns an allowlist of fields.
 
+import { allRows } from "@/lib/all-rows";
 import { withoutQuery } from "@/lib/analytics";
 import type { SharedMarker } from "@/lib/markers";
 import { SCORE_METRICS, TIMING_METRICS } from "@/lib/pagespeed";
@@ -58,19 +59,24 @@ export async function getSharedPayload(site: { id: string; name: string }, timef
   const since = timeframeStart(timeframe)?.toISOString();
   const tenMinutesAgo = new Date(Date.now() - 10 * 60_000).toISOString();
 
-  let views = admin
-    .from("page_views")
-    .select("page, created_at, city, region, country, operating_system, device_type, browser_name, client_session_id")
-    .eq("domain", domain);
-  let visits = admin.from("visits").select("created_at, source").eq("website_id", domain);
-  let engagement = admin.from("page_engagement").select("page, client_session_id, engaged_ms, created_at").eq("domain", domain);
+  const views = () => {
+    const q = admin
+      .from("page_views")
+      .select("page, created_at, city, region, country, operating_system, device_type, browser_name, client_session_id")
+      .eq("domain", domain)
+      .order("id");
+    return since ? q.gte("created_at", since) : q;
+  };
+  const visits = () => {
+    const q = admin.from("visits").select("created_at, source").eq("website_id", domain).order("session_id");
+    return since ? q.gte("created_at", since) : q;
+  };
+  const engagement = () => {
+    const q = admin.from("page_engagement").select("page, client_session_id, engaged_ms, created_at").eq("domain", domain).order("id");
+    return since ? q.gte("created_at", since) : q;
+  };
   let markers = admin.from("markers").select("at, label, kind").eq("domain", domain).order("at");
-  if (since) {
-    markers = markers.gte("at", since);
-    views = views.gte("created_at", since);
-    visits = visits.gte("created_at", since);
-    engagement = engagement.gte("created_at", since);
-  }
+  if (since) markers = markers.gte("at", since);
   const active = admin
     .from("page_views")
     .select("id", { count: "exact", head: true })
@@ -78,9 +84,9 @@ export async function getSharedPayload(site: { id: string; name: string }, timef
     .gte("created_at", tenMinutesAgo);
 
   const [v, s, g, a, m, metrics] = await Promise.all([
-    views,
-    visits,
-    engagement,
+    allRows(views),
+    allRows(visits),
+    allRows(engagement),
     active,
     markers.returns<SharedMarker[]>(),
     metricsOf(site.id).catch((error) => {
