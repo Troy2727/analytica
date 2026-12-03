@@ -1,17 +1,29 @@
 "use client";
 
 import { Eye } from "lucide-react";
-import { useMemo } from "react";
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { type ChartConfig, ChartContainer, ChartTooltip } from "@/components/ui/chart";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ChangeBadge } from "@/components/site/change-badge";
+import { MarkerCard, MarkerPinShape, type OpenPin, pinColor } from "@/components/site/chart-markers";
 import { Panel } from "@/components/site/panel";
+import { Switch } from "@/components/site/switch";
+import useElementSize from "@/hooks/useElementSize";
 import { METRICS, type Metric } from "@/lib/analytics";
-import { type Bucket, buildBuckets, type ComparedBucket, mergeBuckets, previousBucketMoment, shiftRows } from "@/lib/buckets";
+import {
+  type Bucket,
+  bucketStart,
+  buildBuckets,
+  type ComparedBucket,
+  mergeBuckets,
+  previousBucketMoment,
+  shiftRows,
+} from "@/lib/buckets";
 import { changeOf } from "@/lib/compare";
 import { formatDuration } from "@/lib/format";
+import { crowdPins, type MarkerPin, pinsOf, type SharedMarker } from "@/lib/markers";
 import type { PeriodData } from "@/lib/queries";
 import { isHourly, withinTimeframe } from "@/lib/timeframe";
 import type { PageView, Visit } from "@/types";
@@ -44,6 +56,12 @@ const shortDay = (ms: number) => new Date(ms).toLocaleDateString("en-US", { mont
 const longDay = (ms: number) =>
   new Date(ms).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
+// A bucket with no traffic, added where a marker falls between data points so its line has an x position.
+const EMPTY_BUCKET = { pageViews: 0, visits: 0, bounceRate: null, visitDuration: null };
+const EMPTY_PREVIOUS = { prev_pageViews: 0, prev_visits: 0, prev_bounceRate: null, prev_visitDuration: null };
+const CLOSE_DELAY_MS = 150;
+const MIN_PIN_GAP_PX = 26; // a little less than a pin's 28 px tap target
+
 export default function TrafficChart({
   pageViews,
   visits,
@@ -51,6 +69,9 @@ export default function TrafficChart({
   series,
   onSeriesChange,
   comparison,
+  markers = [],
+  highlightAt = null,
+  domain,
 }: {
   pageViews: PageView[];
   visits: Visit[];
@@ -58,8 +79,29 @@ export default function TrafficChart({
   series: Series;
   onSeriesChange: (series: Series) => void;
   comparison?: ChartComparison | null;
+  /** Deploys and other moments, drawn as dashed lines with a pin on the time axis. */
+  markers?: SharedMarker[];
+  /** A marker's time: its pin pulses (picked from the Markers list). */
+  highlightAt?: string | null;
+  /** Remembers the Markers switch per site. */
+  domain?: string;
 }) {
   const hourly = isHourly(timeframe);
+  const [showMarkers, setShowMarkers] = useState(true);
+  const storageKey = domain ? `analytica:markers:${domain}` : null;
+  useEffect(() => {
+    if (storageKey) setShowMarkers(localStorage.getItem(storageKey) !== "off");
+  }, [storageKey]);
+  const toggleMarkers = () => {
+    const next = !showMarkers;
+    setShowMarkers(next);
+    setOpenPin(null);
+    if (storageKey) localStorage.setItem(storageKey, next ? "on" : "off");
+  };
+
+  const pins = useMemo(() => pinsOf(markers, (iso) => bucketStart(iso, hourly)), [markers, hourly]);
+  const shownPins = useMemo(() => (showMarkers ? pins : []), [showMarkers, pins]);
+
   const data: (Bucket | ComparedBucket)[] = useMemo(() => {
     const asOf = comparison?.asOf;
     const current = buildBuckets(withinTimeframe(pageViews, timeframe, asOf), withinTimeframe(visits, timeframe, asOf), hourly);
@@ -70,6 +112,52 @@ export default function TrafficChart({
       buildBuckets(shiftRows(previous.pageViews, windowMs), shiftRows(previous.visits, windowMs), hourly)
     );
   }, [pageViews, visits, timeframe, hourly, comparison]);
+
+  const chartData = useMemo(() => {
+    const have = new Set(data.map((b) => b.start));
+    const extra = shownPins
+      .filter((pin) => !have.has(pin.start))
+      .map((pin) => ({ start: pin.start, ...EMPTY_BUCKET, ...(comparison ? EMPTY_PREVIOUS : {}) }) as Bucket | ComparedBucket);
+    return extra.length ? [...data, ...extra].sort((a, b) => a.start - b.start) : data;
+  }, [data, shownPins, comparison]);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const bounds = useElementSize(containerRef);
+  // Points are evenly spaced across the plot (a category axis), so nearby pins can crowd on a phone.
+  const yAxisWidth = Y_AXIS[series]?.width ?? 60;
+  const groups = useMemo(() => {
+    const index = new Map(chartData.map((b, i) => [b.start, i]));
+    const plot = bounds.width - yAxisWidth - 24;
+    const step = bounds.width > 0 && chartData.length > 1 ? plot / (chartData.length - 1) : Infinity;
+    return crowdPins(shownPins, (start) => index.get(start) ?? 0, step, MIN_PIN_GAP_PX);
+  }, [chartData, shownPins, bounds.width, yAxisWidth]);
+  const highlightStart = highlightAt ? bucketStart(highlightAt, hourly) : null;
+  const isHighlighted = (group: MarkerPin) =>
+    highlightStart !== null && group.markers.some((m) => bucketStart(m.at, hourly) === highlightStart);
+  const [openPin, setOpenPin] = useState<OpenPin | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelClose = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  };
+  const closeSoon = () => {
+    cancelClose();
+    closeTimer.current = setTimeout(() => setOpenPin((open) => (open?.pinned ? open : null)), CLOSE_DELAY_MS);
+  };
+  useEffect(() => cancelClose, []);
+  const closeCard = useCallback(() => setOpenPin(null), []);
+  const openCard = (pin: MarkerPin, target: Element, pinned: boolean) => {
+    cancelClose();
+    const box = containerRef.current?.getBoundingClientRect();
+    const dot = target.getBoundingClientRect();
+    if (!box) return;
+    setOpenPin((open) => {
+      // A second click on the pin that is already pinned closes it.
+      if (pinned && open?.pinned && open.pin.start === pin.start) return null;
+      if (!pinned && open?.pinned) return open;
+      return { pin, pinned, x: dot.left + dot.width / 2 - box.left, y: dot.top + dot.height / 2 - box.top };
+    });
+  };
 
   const yAxis = Y_AXIS[series];
   const previousKey = `prev_${series}` as const;
@@ -82,19 +170,28 @@ export default function TrafficChart({
   return (
     <Panel>
       <CardHeader>
-        <CardTitle className="flex justify-between text-base text-neutral-300 md:text-lg lg:text-xl">
+        <CardTitle className="flex items-center justify-between gap-3 text-base text-neutral-300 md:text-lg lg:text-xl">
           Analytics Graph
-          <Eye className="h-7 w-7" />
+          <span className="flex items-center gap-4">
+            {pins.length > 0 && (
+              <span className="flex items-center gap-2 text-xs font-normal text-neutral-400 md:text-sm">
+                Markers
+                <Switch checked={showMarkers} disabled={false} label="Show markers" onChange={toggleMarkers} />
+              </span>
+            )}
+            <Eye className="h-7 w-7" />
+          </span>
         </CardTitle>
       </CardHeader>
-      <CardContent className="relative -ml-12 -mr-2 flex pb-0">
+      <CardContent ref={containerRef} className="relative -ml-12 -mr-2 flex pb-0">
+        {openPin && <MarkerCard open={openPin} bounds={bounds} onClose={closeCard} onHover={(inside) => (inside ? cancelClose() : closeSoon())} />}
         {noSessionData && (
           <p className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center pl-12 text-sm text-neutral-400">
             No session data yet for this range
           </p>
         )}
         <ChartContainer config={SERIES} className="max-h-[500px] min-h-[200px] w-full">
-          <AreaChart accessibilityLayer data={data} margin={{ left: 12, right: 12 }}>
+          <AreaChart accessibilityLayer data={chartData} margin={{ left: 12, right: 12, top: 4 }}>
             <CartesianGrid vertical={false} stroke="#374151" />
             <XAxis
               dataKey="start"
@@ -196,6 +293,32 @@ export default function TrafficChart({
               activeDot={{ r: 2.5, fill: SERIES[series].color }}
               connectNulls={false}
             />
+            {shownPins.map((pin) => (
+              <ReferenceLine
+                key={`line-${pin.start}`}
+                x={pin.start}
+                stroke={pinColor(pin)}
+                strokeOpacity={0.85}
+                strokeWidth={highlightStart === pin.start ? 2 : 1}
+                strokeDasharray="4 4"
+              />
+            ))}
+            {groups.map((group) => (
+              <ReferenceLine
+                key={`pin-${group.start}`}
+                x={group.start}
+                strokeOpacity={0}
+                label={(props: { viewBox?: { x?: number; y?: number; height?: number } }) => (
+                  <MarkerPinShape
+                    viewBox={props.viewBox}
+                    pin={group}
+                    highlighted={isHighlighted(group)}
+                    onOpen={openCard}
+                    onLeave={closeSoon}
+                  />
+                )}
+              />
+            ))}
           </AreaChart>
         </ChartContainer>
       </CardContent>

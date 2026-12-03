@@ -3,6 +3,7 @@
 // token resolved to, and returns an allowlist of fields.
 
 import { withoutQuery } from "@/lib/analytics";
+import type { SharedMarker } from "@/lib/markers";
 import { SCORE_METRICS, TIMING_METRICS } from "@/lib/pagespeed";
 import { supabaseAdmin } from "@/lib/supabase";
 import { timeframeStart } from "@/lib/timeframe";
@@ -63,7 +64,9 @@ export async function getSharedPayload(site: { id: string; name: string }, timef
     .eq("domain", domain);
   let visits = admin.from("visits").select("created_at, source").eq("website_id", domain);
   let engagement = admin.from("page_engagement").select("page, client_session_id, engaged_ms, created_at").eq("domain", domain);
+  let markers = admin.from("markers").select("at, label, kind").eq("domain", domain).order("at");
   if (since) {
+    markers = markers.gte("at", since);
     views = views.gte("created_at", since);
     visits = visits.gte("created_at", since);
     engagement = engagement.gte("created_at", since);
@@ -74,11 +77,12 @@ export async function getSharedPayload(site: { id: string; name: string }, timef
     .eq("domain", domain)
     .gte("created_at", tenMinutesAgo);
 
-  const [v, s, g, a, metrics] = await Promise.all([
+  const [v, s, g, a, m, metrics] = await Promise.all([
     views,
     visits,
     engagement,
     active,
+    markers.returns<SharedMarker[]>(),
     metricsOf(site.id).catch((error) => {
       console.error("Shared metrics query failed:", error instanceof Error ? error.message : error);
       return null;
@@ -88,6 +92,7 @@ export async function getSharedPayload(site: { id: string; name: string }, timef
   if (error) throw new Error(error.message);
   if (g.error) console.error("Shared engagement query failed:", g.error.message);
   if (a.error) console.error("Shared active users query failed:", a.error.message);
+  if (m.error) console.error("Shared markers query failed:", m.error.message); // before migration 022
 
   // Session ids become per-response labels: enough to group a visit, useless outside this response.
   const labels = new Map<string, string>();
@@ -115,6 +120,7 @@ export async function getSharedPayload(site: { id: string; name: string }, timef
         created_at: row.created_at,
       })),
     activeUsers: a.count ?? 0,
+    markers: (m.data ?? []).map(({ at, label, kind }) => ({ at, label, kind })),
     metrics,
   };
 }

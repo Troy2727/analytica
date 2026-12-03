@@ -7,6 +7,7 @@ import { CardContent, CardDescription, CardHeader, CardTitle } from "@/component
 import InstallSnippet from "@/components/install-snippet";
 import AlertsPanel from "@/components/site/alerts-panel";
 import DeleteWebsiteButton from "@/components/site/delete-website-button";
+import DeployMarkersPanel from "@/components/site/deploy-markers-panel";
 import WebhooksPanel from "@/components/site/webhooks-panel";
 import { DocsLink, Panel } from "@/components/site/panel";
 import ReportsPanel from "@/components/site/reports-panel";
@@ -135,6 +136,8 @@ export default function SettingsTab({ domain }: { domain: string }) {
       <AlertsPanel domain={domain} />
 
       <WebhooksPanel domain={domain} />
+
+      <DeployMarkersPanel domain={domain} />
 
       <ReportsPanel domain={domain} />
 

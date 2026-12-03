@@ -1,5 +1,7 @@
 // Row shapes for the Supabase tables the app reads (see supabase/migrations).
 
+import type { SharedMarker } from "@/lib/markers";
+
 export interface Website {
   id: string;
   name: string; // the bare domain, e.g. "example.com"
@@ -248,6 +250,8 @@ export interface SharedPayload {
   visits: Pick<Visit, "created_at" | "source">[];
   engagement: Omit<Engagement, "id" | "domain">[];
   activeUsers: number;
+  /** Chart markers: time, label and kind only. */
+  markers: SharedMarker[];
   metrics: PerformanceMetrics | null;
 }
 

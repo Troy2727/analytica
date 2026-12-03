@@ -12,6 +12,7 @@ import EventsTab from "@/components/site/events-tab";
 import GeneralTab from "@/components/site/general-tab";
 import GoalsTab from "@/components/site/goals-tab";
 import PerformanceTab from "@/components/site/performance-tab";
+import SessionsTab from "@/components/site/sessions-tab";
 import SettingsTab from "@/components/site/settings-tab";
 import WaitingForData from "@/components/site/waiting-for-data";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ import { TIMEFRAMES, withinTimeframe } from "@/lib/timeframe";
 const TABS = [
   { value: "general", label: "General" },
   { value: "audience", label: "Audience" },
+  { value: "sessions", label: "Sessions" },
   { value: "goals", label: "Goals" },
   { value: "performance", label: "Performance" },
   { value: "errors", label: "Errors" },
@@ -47,6 +49,34 @@ export default function SitePage() {
   const [data, setData] = useState<SiteData | null>(null);
   const [showDaySummary, setShowDaySummary] = useState(true);
   const comparison = useComparison(domain, timeframe, data?.asOf);
+  const [tab, setTab] = useState("general");
+  const [sessionId, setSessionId] = useState<string | null>(null);
+
+  // The open session lives in the URL (?session=<id>), so a visit can be linked
+  // and the back button closes it.
+  useEffect(() => {
+    const read = () => {
+      const id = new URLSearchParams(window.location.search).get("session");
+      setSessionId(id);
+      if (id) setTab("sessions");
+    };
+    read();
+    window.addEventListener("popstate", read);
+    return () => window.removeEventListener("popstate", read);
+  }, []);
+
+  const openSession = useCallback((id: string | null) => {
+    const url = new URL(window.location.href);
+    if (id) {
+      url.searchParams.set("session", id);
+      window.history.pushState(null, "", url);
+      setTab("sessions");
+    } else {
+      url.searchParams.delete("session");
+      window.history.replaceState(null, "", url);
+    }
+    setSessionId(id);
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -71,7 +101,7 @@ export default function SitePage() {
         setTimeframe(range);
       } catch (error) {
         console.error("Loading site analytics failed:", error);
-        setData({ pageViews: [], visits: [], events: [], engagement: [], linkEvents: [], webVitals: [], jsErrors: [], asOf: Date.now() });
+        setData({ pageViews: [], visits: [], events: [], engagement: [], linkEvents: [], webVitals: [], jsErrors: [], markers: [], asOf: Date.now() });
       }
     },
     [domain]
@@ -127,7 +157,7 @@ export default function SitePage() {
           </div>
         </header>
 
-        <Tabs defaultValue="general" className="w-full">
+        <Tabs value={tab} onValueChange={setTab} className="w-full">
           <TabsList className="mb-2 w-full justify-start overflow-x-auto border border-navy-900 bg-navy-900/30 p-1 backdrop-blur-sm">
             {TABS.map((tab) => (
               <TabsTrigger
@@ -148,10 +178,15 @@ export default function SitePage() {
               linkEvents={data.linkEvents}
               timeframe={timeframe}
               comparison={comparison}
+              markers={data.markers}
+              onMarkersChange={(markers) => setData({ ...data, markers })}
             />
           </TabsContent>
           <TabsContent value="audience">
             {websiteId && <AudienceTab domain={domain} websiteId={websiteId} timeframe={timeframe} asOf={data.asOf} />}
+          </TabsContent>
+          <TabsContent value="sessions">
+            <SessionsTab rows={data} sessionId={sessionId} onOpen={openSession} />
           </TabsContent>
           <TabsContent value="goals">
             {websiteId && <GoalsTab websiteId={websiteId} domain={domain} pageViews={data.pageViews} />}
@@ -160,7 +195,7 @@ export default function SitePage() {
             <PerformanceTab domain={domain} webVitals={data.webVitals} />
           </TabsContent>
           <TabsContent value="errors">
-            <ErrorsTab errors={data.jsErrors} asOf={data.asOf} />
+            <ErrorsTab errors={data.jsErrors} asOf={data.asOf} onOpenSession={openSession} />
           </TabsContent>
           <TabsContent value="custom-events">
             <EventsTab events={data.events} />
