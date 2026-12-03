@@ -186,7 +186,6 @@ export function describeSchedule(s: Schedule, now: number): string {
     timeZoneName: "short",
   })
     .format(new Date(next.at))
-    .replace(/,(?= \d+:)/, ",")
     .replace(/\bam\b/, "AM")
     .replace(/\bpm\b/, "PM");
   let text = `Sent ${when} at ${hourText(s.hour)}, ${zone}. Next send: ${nextText}.`;
