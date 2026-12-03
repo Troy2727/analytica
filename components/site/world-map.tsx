@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import useElementSize from "@/hooks/useElementSize";
 import { RAMP } from "@/lib/color-scale";
+import { RING_MS } from "@/lib/live-visitors";
 import { angleToward, facing, project, type View } from "@/lib/geo/globe";
 import type { Centroids } from "@/lib/geo/world";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,8 @@ export interface MapProps {
   onHover: (a2: string | null, at?: { x: number; y: number }) => void;
   highlight: number | null;
   valueText: (a2: string) => string;
+  /** Live mode: countries that just got a page view play one ring; `at` tells repeats apart. */
+  rings?: { codes: string[]; at: number };
 }
 
 /**
@@ -46,10 +49,11 @@ export interface MapProps {
  * one marker per country sized and coloured by traffic, labels on the busiest.
  * Drag to turn, Globe/Flat to unroll it. Loaded on demand, never server-rendered.
  */
-export default function WorldMap({ centroids, countries, selected, onSelect, onHover, highlight, valueText }: MapProps) {
+export default function WorldMap({ centroids, countries, selected, onSelect, onHover, highlight, valueText, rings }: MapProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelRefs = useRef(new Map<string, HTMLButtonElement>());
+  const ringRefs = useRef(new Map<string, HTMLSpanElement>());
   const size = useElementSize(frameRef);
   const [flat, setFlat] = useState(false);
   const [scale, setScale] = useState(1);
@@ -77,6 +81,14 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
 
   const reducedMotion = useMemo(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   const located = useMemo(() => countries.filter((c) => centroids.has(c.code)), [countries, centroids]);
+  const [activeRings, setActiveRings] = useState<{ codes: string[]; at: number } | null>(null);
+  useEffect(() => {
+    // Only fresh rings: a map mounted later (switching to Live now) must not replay an old one.
+    if (!rings?.codes.length || reducedMotion || Date.now() - rings.at >= RING_MS) return;
+    setActiveRings({ codes: rings.codes.filter((c) => centroids.has(c)), at: rings.at });
+    const t = setTimeout(() => setActiveRings(null), RING_MS);
+    return () => clearTimeout(t);
+  }, [rings, reducedMotion, centroids]);
   const max = located[0]?.value ?? 1;
 
   const markers = useMemo<Marker[]>(
@@ -170,6 +182,13 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
         el.style.opacity = p.visible ? "1" : "0";
         el.style.pointerEvents = p.visible ? "auto" : "none";
         el.tabIndex = p.visible ? 0 : -1;
+      }
+      for (const [code, el] of ringRefs.current) {
+        const at = centroids.get(code);
+        if (!at) continue;
+        const p = project(at, view);
+        el.style.transform = `translate(${p.x * size.width}px, ${p.y * size.height}px)`;
+        el.style.opacity = p.visible ? "1" : "0";
       }
       frame = requestAnimationFrame(tick);
     };
@@ -332,6 +351,22 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
           {c.value.toLocaleString("en-US")}
           <span aria-hidden className="absolute left-1/2 top-full h-1.5 w-px -translate-x-1/2 bg-neutral-400/70" />
         </button>
+      ))}
+
+      {activeRings?.codes.map((code) => (
+        <span
+          key={`${code}-${activeRings.at}`}
+          ref={(el) => {
+            if (el) ringRefs.current.set(code, el);
+            else ringRefs.current.delete(code);
+          }}
+          data-testid="live-ring"
+          aria-hidden
+          style={{ opacity: 0 }}
+          className="pointer-events-none absolute left-0 top-0"
+        >
+          <span className="absolute left-0 top-0 size-6 animate-dot-ring rounded-full border-2 border-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.6)]" />
+        </span>
       ))}
 
       <div onPointerDown={(e) => e.stopPropagation()} className="absolute left-2 top-2 flex gap-1 rounded-md border border-navy-800 bg-navy-900/70 p-1 backdrop-blur-sm" role="group" aria-label="Map view">

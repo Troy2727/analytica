@@ -83,6 +83,12 @@ const config: Config = {
         wave: "wave 18s linear infinite",
         "wave-slow": "wave 30s linear infinite reverse",
         "blur-fade": "blur-fade 0.4s ease-out both",
+        // Live now panel
+        "live-pulse": "live-pulse 2s ease-in-out infinite",
+        "live-pulse-fast": "live-pulse-fast 1s ease-in-out infinite",
+        "row-in": "row-in 0.16s cubic-bezier(0.16, 1, 0.3, 1) both",
+        "new-tag-settle": "new-tag-settle 2s ease-out forwards",
+        "dot-ring": "dot-ring 1.2s ease-out forwards",
       },
       keyframes: {
         "aurora-1": {
@@ -112,6 +118,26 @@ const config: Config = {
             filter: "blur(0px)",
             transform: "translateY(calc(var(--blur-fade-y) * -1))",
           },
+        },
+        "live-pulse": {
+          "0%, 100%": { transform: "scale(1)", opacity: "1" },
+          "50%": { transform: "scale(1.3)", opacity: "0.7" },
+        },
+        "live-pulse-fast": {
+          "0%, 100%": { opacity: "1" },
+          "50%": { opacity: "0.7" },
+        },
+        "row-in": {
+          from: { opacity: "0", transform: "translateY(-8px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+        "new-tag-settle": {
+          "0%, 70%": { opacity: "1" },
+          "100%": { opacity: "0.6" },
+        },
+        "dot-ring": {
+          from: { transform: "translate(-50%, -50%) scale(0.6)", opacity: "0.8" },
+          to: { transform: "translate(-50%, -50%) scale(2.4)", opacity: "0" },
         },
         "accordion-down": {
           from: { height: "0" },

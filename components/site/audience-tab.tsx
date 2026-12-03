@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import LiveNowPanel from "@/components/site/live-now-panel";
 import { DocsLink, Panel } from "@/components/site/panel";
 import TrafficHeatmapPanel from "@/components/site/traffic-heatmap-panel";
 import WorldMapPanel from "@/components/site/world-map-panel";
 import { Button } from "@/components/ui/button";
 import { CardContent } from "@/components/ui/card";
+import useLiveVisitors from "@/hooks/useLiveVisitors";
 import useUrlFilters from "@/hooks/useUrlFilters";
 import type { Metric } from "@/lib/audience";
 import { getAudienceData, type AudienceData } from "@/lib/queries";
@@ -39,6 +41,9 @@ export default function AudienceTab({ domain, websiteId, timeframe, asOf }: Prop
   const [filters] = useUrlFilters();
   const [browserZone, setBrowserZone] = useState<string | null>(null);
   const [zoneError, setZoneError] = useState<string | null>(null);
+  const [view, setView] = useState<"period" | "live">("period");
+  const live = useLiveVisitors(domain);
+  const livePanel = <LiveNowPanel live={live} />;
 
   const load = useCallback(async () => {
     setState({ kind: "loading" });
@@ -68,24 +73,30 @@ export default function AudienceTab({ domain, websiteId, timeframe, asOf }: Prop
 
   if (state.kind === "notSetUp") {
     return (
-      <Panel>
-        <CardContent className="py-8 text-center text-sm text-neutral-400">
-          The Audience tab isn&apos;t set up on this server yet. See the <DocsLink />.
-        </CardContent>
-      </Panel>
+      <div className="space-y-4">
+        {livePanel}
+        <Panel>
+          <CardContent className="py-8 text-center text-sm text-neutral-400">
+            The Audience tab isn&apos;t set up on this server yet. See the <DocsLink />.
+          </CardContent>
+        </Panel>
+      </div>
     );
   }
 
   if (state.kind === "error") {
     return (
-      <Panel>
-        <CardContent className="space-y-3 py-8 text-center">
-          <p className="text-sm text-red-400">Couldn&apos;t load visitor locations.</p>
-          <Button variant="outline" size="sm" className="border-navy-800 bg-navy-900/40" onClick={load}>
-            Try again
-          </Button>
-        </CardContent>
-      </Panel>
+      <div className="space-y-4">
+        {livePanel}
+        <Panel>
+          <CardContent className="space-y-3 py-8 text-center">
+            <p className="text-sm text-red-400">Couldn&apos;t load visitor locations.</p>
+            <Button variant="outline" size="sm" className="border-navy-800 bg-navy-900/40" onClick={load}>
+              Try again
+            </Button>
+          </CardContent>
+        </Panel>
+      </div>
     );
   }
 
@@ -110,23 +121,47 @@ export default function AudienceTab({ domain, websiteId, timeframe, asOf }: Prop
 
   return (
     <div className="space-y-4">
+      {livePanel}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label="Metric" className="flex w-fit gap-1 rounded-md border border-navy-800 bg-navy-900/40 p-1">
-          <button type="button" aria-pressed={metric === "sessions"} onClick={() => setMetric("sessions")} className={segment(metric === "sessions")}>
-            Visitors
-          </button>
-          <button type="button" aria-pressed={metric === "views"} onClick={() => setMetric("views")} className={segment(metric === "views")}>
-            Page views
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Map data" className="flex w-fit gap-1 rounded-md border border-navy-800 bg-navy-900/40 p-1">
+            <button type="button" aria-pressed={view === "period"} onClick={() => setView("period")} className={segment(view === "period")}>
+              Overall
+            </button>
+            <button type="button" aria-pressed={view === "live"} onClick={() => setView("live")} className={segment(view === "live")}>
+              Live now
+            </button>
+          </div>
+          <div role="group" aria-label="Metric" className="flex w-fit gap-1 rounded-md border border-navy-800 bg-navy-900/40 p-1">
+            <button type="button" aria-pressed={metric === "sessions"} onClick={() => setMetric("sessions")} className={segment(metric === "sessions")}>
+              Visitors
+            </button>
+            <button type="button" aria-pressed={metric === "views"} onClick={() => setMetric("views")} className={segment(metric === "views")}>
+              Page views
+            </button>
+          </div>
         </div>
         {filters.length > 0 && <p className="text-xs text-neutral-400">Filters from the General tab don&apos;t apply here.</p>}
       </div>
 
+      {view === "live" &&
+        (live.status === "connecting" ? (
+          <MapSkeleton />
+        ) : live.status !== "notSetUp" ? (
+          <WorldMapPanel
+            rows={live.snapshot?.countries ?? []}
+            metric={metric}
+            timeframe={timeframe}
+            mode="live"
+            rings={live.rings}
+            liveOffline={live.status === "offline"}
+          />
+        ) : null)}
       {state.kind === "loading" ? (
-        <Skeletons />
+        <Skeletons map={view === "period"} />
       ) : (
         <>
-          <WorldMapPanel rows={state.data.countries} metric={metric} timeframe={timeframe} />
+          {view === "period" && <WorldMapPanel rows={state.data.countries} metric={metric} timeframe={timeframe} />}
           <TrafficHeatmapPanel rows={state.data.heat} metric={metric} timezone={timezone} timeframe={timeframe} notice={prompt} />
         </>
       )}
@@ -134,18 +169,24 @@ export default function AudienceTab({ domain, websiteId, timeframe, asOf }: Prop
   );
 }
 
-function Skeletons() {
+function MapSkeleton() {
+  return (
+    <Panel aria-busy="true">
+      <CardContent className="grid gap-6 p-4 sm:p-6 lg:grid-cols-3">
+        <div className="space-y-3 lg:col-span-2">
+          <div className="aspect-[5/3] animate-pulse rounded-lg bg-navy-800/40 md:aspect-[2/1]" />
+          <div className="h-3 animate-pulse rounded-sm bg-navy-800/40" />
+        </div>
+        <div className="h-48 animate-pulse rounded-lg bg-navy-800/40" />
+      </CardContent>
+    </Panel>
+  );
+}
+
+function Skeletons({ map }: { map: boolean }) {
   return (
     <>
-      <Panel aria-busy="true">
-        <CardContent className="grid gap-6 p-4 sm:p-6 lg:grid-cols-3">
-          <div className="space-y-3 lg:col-span-2">
-            <div className="aspect-[5/3] animate-pulse rounded-lg bg-navy-800/40 md:aspect-[2/1]" />
-            <div className="h-3 animate-pulse rounded-sm bg-navy-800/40" />
-          </div>
-          <div className="h-48 animate-pulse rounded-lg bg-navy-800/40" />
-        </CardContent>
-      </Panel>
+      {map && <MapSkeleton />}
       <Panel aria-busy="true">
         <CardContent className="p-4 sm:p-6">
           <div className="grid grid-cols-[repeat(24,minmax(0,1fr))] gap-0.5">
