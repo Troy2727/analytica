@@ -28,7 +28,7 @@ apps, the terminal and Grafana read your numbers.
 
 **Live:** [analytica-phi.vercel.app](https://analytica-phi.vercel.app)
 
-![Analytica dashboard](./docs/screenshots/dashboard.png)
+[![Analytica dashboard](./docs/screenshots/dashboard.png)](https://github.com/Troy2727/analytica/raw/main/docs/screenshots/dashboard.png)
 
 ## <img src="docs/icons/play.svg" width="24" height="24" alt="" /> Try the demo
 
@@ -43,7 +43,7 @@ change its password, Discord ID or demo website.
 
 ## <img src="docs/icons/sparkles.svg" width="24" height="24" alt="" /> Features
 
-![Visitors, page views and pages per session](./public/product2.png)
+[![Visitors, page views and pages per session](./public/product2.png)](https://github.com/Troy2727/analytica/raw/main/public/product2.png)
 
 <table>
   <tr>
@@ -193,53 +193,53 @@ change its password, Discord ID or demo website.
 <table>
   <tr>
     <td colspan="2" valign="top">
-      <img src="docs/screenshots/visitor-map.gif" alt="The visitor globe turning, facing the United States, then unrolling into a flat map and back" /><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/visitor-map.gif"><img src="docs/screenshots/visitor-map.gif" alt="The visitor globe turning, facing the United States, then unrolling into a flat map and back" /></a><br />
       <sub>Audience tab: drag the WebGL globe, pick a country to turn it into view, or switch to the flat map.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/audience-heatmap.gif" alt="Busiest times heatmap with hover details on five cells" /><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/audience-heatmap.gif"><img src="docs/screenshots/audience-heatmap.gif" alt="Busiest times heatmap with hover details on five cells" /></a><br />
       <sub>Busiest times: hover any hour for its visitors and share of traffic.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/health-targets.gif" alt="Uptime target of 99.5% over 28 days with 90.1% of its budget left" /><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/health-targets.gif"><img src="docs/screenshots/health-targets.gif" alt="Uptime target of 99.5% over 28 days with 90.1% of its budget left" /></a><br />
       <sub>Health targets: hover the charts to see the outage hour and the budget left after it.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/sessions.gif" alt="Sessions list, then one visit opened with its details and journey" /><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/sessions.gif"><img src="docs/screenshots/sessions.gif" alt="Sessions list, then one visit opened with its details and journey" /></a><br />
       <sub>Sessions: open any visit to see where it came from, its page speed and its journey.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/status-page.png" alt="Public status page with 90 daily uptime bars" /><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/status-page.png"><img src="docs/screenshots/status-page.png" alt="Public status page with 90 daily uptime bars" /></a><br />
       <sub>The public status page: up now, 90 days of daily bars, past outages.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/markers.png" alt="Traffic chart with five markers and the markers list" /><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/markers.png"><img src="docs/screenshots/markers.png" alt="Traffic chart with five markers and the markers list" /></a><br />
       <sub>Markers: deploys, campaigns and incidents pinned on the traffic chart.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/expected-traffic.png" alt="Expected traffic chart with a normal range and a dip below it" /><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/expected-traffic.png"><img src="docs/screenshots/expected-traffic.png" alt="Expected traffic chart with a normal range and a dip below it" /></a><br />
       <sub>Expected traffic: each hour against its normal range, with a 3-hour dip flagged.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/email-reports.png" alt="Email reports panel with a weekly report to three people" /><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/email-reports.png"><img src="docs/screenshots/email-reports.png" alt="Email reports panel with a weekly report to three people" /></a><br />
       <sub>Email reports: a weekly summary to three inboxes.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/import-history.png" alt="Import history panel with one finished Google Analytics import" /><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/import-history.png"><img src="docs/screenshots/import-history.png" alt="Import history panel with one finished Google Analytics import" /></a><br />
       <sub>Import history: one Google Analytics 4 property brought in.</sub>
     </td>
   </tr>
   <tr>
     <td colspan="2">
-      <img src="docs/screenshots/imported-history.png" alt="Lifetime traffic chart with almost three years of imported history" /><br />
+      <a href="https://github.com/Troy2727/analytica/raw/main/docs/screenshots/imported-history.png"><img src="docs/screenshots/imported-history.png" alt="Lifetime traffic chart with almost three years of imported history" /></a><br />
       <sub>Lifetime view with the imported Google Analytics history before Analytica's own data.</sub>
     </td>
   </tr>
@@ -286,16 +286,14 @@ Optional attributes on the script tag:
 | `data-errors="false"` | Don't record JavaScript errors |
 
 <p align="center">
-  <a href="https://github.com/Troy2727/analytica/blob/main/docs/diagrams/renders/tracking-flow.gif" title="Click to see full size">
-    <img src="docs/diagrams/renders/tracking-flow.gif" alt="How a page view is tracked" width="100%" />
-  </a>
+  <a href="https://github.com/Troy2727/analytica/raw/main/docs/diagrams/renders/tracking-flow.gif"><img src="docs/diagrams/renders/tracking-flow.gif" alt="How a page view is tracked" width="100%" /></a>
   <br />
   <p align="center"><sub>Click the diagram to see it full size.</sub></p>
 </p>
 
 ## <img src="docs/icons/send.svg" width="24" height="24" alt="" /> Send custom events
 
-![Custom events](./public/product1.png)
+[![Custom events](./public/product1.png)](https://github.com/Troy2727/analytica/raw/main/public/product1.png)
 
 Create an API key under **Settings & API Keys**, then `POST` to `/api/events`:
 
@@ -330,16 +328,14 @@ curl -X POST https://analytica-phi.vercel.app/api/events \
 The settings page has the same request as copy-ready JavaScript and Python.
 
 <p align="center">
-  <a href="https://github.com/Troy2727/analytica/blob/main/docs/diagrams/renders/custom-events-flow.gif" title="Click to see full size">
-    <img src="docs/diagrams/renders/custom-events-flow.gif" alt="How a custom event is handled" width="100%" />
-  </a>
+  <a href="https://github.com/Troy2727/analytica/raw/main/docs/diagrams/renders/custom-events-flow.gif"><img src="docs/diagrams/renders/custom-events-flow.gif" alt="How a custom event is handled" width="100%" /></a>
   <br />
   <p align="center"><sub>Click the diagram to see it full size.</sub></p>
 </p>
 
 ### Discord alerts
 
-![Discord alerts](./public/product3.png)
+[![Discord alerts](./public/product3.png)](https://github.com/Troy2727/analytica/raw/main/public/product3.png)
 
 1. In Discord, turn on Developer Mode (User Settings → Advanced).
 2. Right-click your name, choose **Copy User ID**, and paste it under **Discord Integration** in settings.
@@ -433,7 +429,7 @@ response.
 
 ## <img src="docs/icons/bot.svg" width="24" height="24" alt="" /> AI apps, the terminal and Grafana
 
-![Connect your AI](./docs/screenshots/connect-your-ai.png)
+[![Connect your AI](./docs/screenshots/connect-your-ai.png)](https://github.com/Troy2727/analytica/raw/main/docs/screenshots/connect-your-ai.png)
 
 Every one of these uses the API key from **Settings → API Key Management**, is read-only, and only sees the
 websites on that key's account. A site on another account answers with the same 404 as a site that doesn't exist.
@@ -468,14 +464,12 @@ the dashboard from **Settings → Show in Grafana** and import it. It has four t
 sites and a page-views chart, all following Grafana's time picker. The dashboard file never contains your key.
 `GET /api/v1/grafana/report` returns one row per site for your own panels.
 
-![Show in Grafana](./docs/screenshots/show-in-grafana.png)
+[![Show in Grafana](./docs/screenshots/show-in-grafana.png)](https://github.com/Troy2727/analytica/raw/main/docs/screenshots/show-in-grafana.png)
 
 ## <img src="docs/icons/network.svg" width="24" height="24" alt="" /> How it works
 
 <p align="center">
-  <a href="https://github.com/Troy2727/analytica/blob/main/docs/diagrams/renders/architecture.gif" title="Click to see full size">
-    <img src="docs/diagrams/renders/architecture.gif" alt="Architecture" width="100%" />
-  </a>
+  <a href="https://github.com/Troy2727/analytica/raw/main/docs/diagrams/renders/architecture.gif"><img src="docs/diagrams/renders/architecture.gif" alt="Architecture" width="100%" /></a>
   <br />
   <p align="center"><sub>Click the diagram to see it full size.</sub></p>
 </p>
@@ -505,9 +499,7 @@ sites and a page-views chart, all following Grafana's time picker. The dashboard
 Tracked rows are linked to a website by its domain, not by a foreign key:
 
 <p align="center">
-  <a href="https://github.com/Troy2727/analytica/blob/main/docs/diagrams/renders/data-model.gif" title="Click to see full size">
-    <img src="docs/diagrams/renders/data-model.gif" alt="Database tables" width="100%" />
-  </a>
+  <a href="https://github.com/Troy2727/analytica/raw/main/docs/diagrams/renders/data-model.gif"><img src="docs/diagrams/renders/data-model.gif" alt="Database tables" width="100%" /></a>
   <br />
   <p align="center"><sub>Click the diagram to see it full size.</sub></p>
 </p>
