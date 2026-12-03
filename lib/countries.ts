@@ -11,6 +11,8 @@ function buildIndex(): Map<string, string> {
   for (const a of LETTERS) {
     for (const b of LETTERS) {
       const code = a + b;
+      // Old codes such as UK or FX share their country's name; keep only the current code (GB, FR).
+      if (Intl.getCanonicalLocales(`und-${code}`)[0] !== `und-${code}`) continue;
       const name = names.of(code);
       if (name && name !== code) index.set(name.toLowerCase(), code.toLowerCase());
     }
