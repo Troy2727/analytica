@@ -16,7 +16,7 @@ const TOGGLES: { key: keyof AlertSettings; title: string; description: string }[
   { key: "uptime_alerts", title: "Downtime", description: "Message me when the site goes down and when it recovers" },
   { key: "error_alerts", title: "JavaScript errors", description: "A spike in errors, or an error type we haven't seen before" },
   { key: "vitals_alerts", title: "Web Vitals", description: "Real-user LCP, INP, CLS, FCP or TTFB stay in the poor range for 6 hours" },
-  { key: "traffic_alerts", title: "Traffic", description: "Page views drop by half or more compared with the same time last week" },
+  { key: "traffic_alerts", title: "Traffic", description: "Page views fall below the range we expect for this time of day and week" },
   { key: "weekly_summary", title: "Weekly summary", description: "A recap of every site every Monday" },
 ];
 
@@ -26,6 +26,7 @@ const KIND_LABEL: Record<AlertEvent["kind"], string> = {
   poor_vital: "Web Vitals",
   traffic_drop: "Traffic",
   weekly_summary: "Weekly",
+  budget_burn: "Health target",
 };
 
 const DELIVERY: Record<AlertEvent["delivery"], { label: string; className: string }> = {

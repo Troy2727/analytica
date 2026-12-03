@@ -13,7 +13,6 @@ import {
   detectErrorSpike,
   detectNewErrors,
   detectPoorVitals,
-  detectTrafficDrop,
   fingerprintGroups,
   isCoolingDown,
   THRESHOLDS,
@@ -25,6 +24,8 @@ import {
 } from "@/lib/alerts";
 import { changeOf } from "@/lib/compare";
 import { sendDiscordDm } from "@/lib/discord";
+import { burnKey, checkBurn, HEALTH, remainingBudget, type HealthTarget, type SeriesPoint } from "@/lib/health-targets";
+import { alertSpan, detectBelowRange, toHourly, type HourRow } from "@/lib/traffic-forecast";
 import { formatUptime, toWindows } from "@/lib/uptime";
 import { enqueueWebhookEvent } from "@/lib/webhook-queue";
 import { formatVital, percentile, valuesOf, VITAL_KEYS, VITALS, type VitalKey } from "@/lib/web-vitals";
@@ -253,16 +254,74 @@ export async function evaluateSite(
   }
 
   if (settings.traffic_alerts && !isCoolingDown(lastFired("traffic_drop"), THRESHOLDS.cooldownMs.traffic, now)) {
-    const span = THRESHOLDS.traffic.windowMs;
-    const [current, previous] = await Promise.all([
-      countRows(db, "page_views", "domain", domain, now - span, now),
-      countRows(db, "page_views", "domain", domain, now - 7 * DAY - span, now - 7 * DAY),
-    ]);
-    const drop = detectTrafficDrop(current, previous, siteDown);
-    if (drop.fire && drop.change !== null) await fire({ kind: "traffic_drop", domain, current, previous, change: drop.change }, null);
+    const { from, to } = alertSpan(now);
+    const { data, error } = await db.rpc("hourly_page_views", { p_domain: domain, p_from: iso(from), p_to: iso(to) });
+    if (error && !notSetUp(error)) throw error;
+    if (!error) {
+      const below = detectBelowRange(toHourly((data ?? []) as HourRow[], from, to), now, siteDown);
+      if (below.fire) {
+        const { actual, expected, lower, upper } = below;
+        await fire({ kind: "traffic_drop", domain, actual, expected, lower, upper, hours: 3 }, null);
+      }
+    }
   }
 
+  await evaluateHealthTargets(db, domain, now, lastFired, fire);
+
   return fired;
+}
+
+/** Migration 024/025 not applied yet: skip those rules instead of failing every other alert. */
+const notSetUp = (error: { code?: string }) => ["42P01", "PGRST205", "PGRST202", "42883"].includes(error.code ?? "");
+
+/** Budget-burn alerts for each health target with alerts on. A fast burn on a target suppresses its slow one this round. */
+async function evaluateHealthTargets(
+  db: SupabaseClient,
+  domain: string,
+  now: number,
+  lastFired: (kind: AlertKind, key?: string) => string | null,
+  fire: (input: AlertInput, key: string | null) => Promise<void>
+): Promise<void> {
+  const { data, error } = await db.from("health_targets").select("*").eq("domain", domain).eq("alerts_enabled", true);
+  if (error) {
+    if (notSetUp(error)) return;
+    throw error;
+  }
+  for (const target of (data ?? []) as HealthTarget[]) {
+    const series = await db.rpc("health_series", {
+      p_domain: domain,
+      p_kind: target.kind,
+      p_from: iso(now - HEALTH.burn.slow.longMs),
+      p_to: iso(now),
+      p_bucket_minutes: 5,
+    });
+    if (series.error) throw series.error;
+    const points = ((series.data ?? []) as SeriesPoint[]).map((p) => ({ ...p, good: Number(p.good), total: Number(p.total) }));
+    const goal = Number(target.target);
+    for (const check of checkBurn(points, goal, now)) {
+      if (!check.fire || check.burn === null) continue;
+      const key = burnKey(target.id, check.level);
+      // A fast burn already alerted on and still going covers the slow one too.
+      if (isCoolingDown(lastFired("budget_burn", key), HEALTH.burn[check.level].cooldownMs, now)) {
+        if (check.level === "fast") break;
+        continue;
+      }
+      const totals = await db.rpc("health_totals", {
+        p_domain: domain,
+        p_kind: target.kind,
+        p_from: iso(now - target.window_days * DAY),
+        p_to: iso(now),
+      });
+      if (totals.error) throw totals.error;
+      const row = ((totals.data ?? []) as { good: number | string; total: number | string }[])[0];
+      const remaining = row ? remainingBudget({ good: Number(row.good), total: Number(row.total) }, goal) : null;
+      await fire(
+        { kind: "budget_burn", domain, targetKind: target.kind, level: check.level, target: goal, windowDays: target.window_days, burn: check.burn, remaining },
+        key
+      );
+      break; // fast fired: don't also send the slow one
+    }
+  }
 }
 
 /** One site's numbers for the weekly summary, or null when it had no traffic and no checks. */
