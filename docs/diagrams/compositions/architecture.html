@@ -11,24 +11,35 @@
     <link rel="stylesheet" href="../diagram.css" />
   </head>
   <body>
-    <!-- Same layout as public/diagram.png, moved down 100px to sit centered on the 1150px canvas. -->
-    <div id="architecture" data-composition-id="architecture" data-start="0" data-duration="9" data-width="1600" data-height="1150">
+    <!-- Inputs on the left, the backend in the middle, everything Analytica sends out on the right. -->
+    <div id="architecture" data-composition-id="architecture" data-start="0" data-duration="14" data-width="1600" data-height="1150">
       <script src="../diagram.js"></script>
       <script>
         window.__timelines["architecture"] = AnalyticaDiagram.boxes(document.getElementById("architecture"), "How Analytica works", {
-          groups: [{ x1: 470, y1: 310, x2: 1130, y2: 950, label: "BACKEND" }],
+          groups: [{ x1: 500, y1: 190, x2: 1100, y2: 940, label: "BACKEND" }],
           nodes: [
-            { x: 80, y: 400, w: 300, h: 150, title: "Your website", sub: "tracking-script.js" },
-            { x: 560, y: 400, w: 480, h: 150, title: "Analytica API", sub: "Next.js · /api/track · /api/events" },
-            { x: 1220, y: 400, w: 300, h: 150, title: "Discord", sub: "instant alerts" },
-            { x: 560, y: 720, w: 480, h: 150, title: "Supabase", sub: "Postgres · visits · page views · events" },
-            { x: 1220, y: 720, w: 300, h: 150, title: "Dashboard", sub: "real-time charts" },
+            { x: 40, y: 230, w: 340, h: 120, title: "Your website", sub: "tracking-script.js" },
+            { x: 40, y: 400, w: 340, h: 120, title: "Your backend", sub: "custom events · CI markers" },
+            { x: 40, y: 570, w: 340, h: 120, title: "AI apps & CLI", sub: "MCP · terminal · Grafana" },
+            { x: 40, y: 740, w: 340, h: 120, title: "Google", sub: "Analytics 4 history" },
+            { x: 560, y: 250, w: 480, h: 300, title: "Analytica API", sub: "Next.js on Vercel · /api/*" },
+            { x: 560, y: 720, w: 480, h: 160, title: "Supabase", sub: "Postgres · RLS · pg_cron" },
+            { x: 1220, y: 230, w: 340, h: 120, title: "Discord", sub: "alerts · event DMs" },
+            { x: 1220, y: 400, w: 340, h: 120, title: "Email", sub: "scheduled reports" },
+            { x: 1220, y: 570, w: 340, h: 120, title: "Your server", sub: "signed webhooks" },
+            { x: 1220, y: 740, w: 340, h: 120, title: "Dashboard", sub: "share & status pages" },
           ],
           links: [
-            { d: "M380 475 L554 475", label: "track", lx: 425, ly: 452 },
-            { d: "M800 550 L800 714", label: "store", lx: 816, ly: 638, anchor: "start" },
-            { d: "M1040 475 L1214 475", label: "alert", lx: 1175, ly: 452 },
-            { d: "M1040 795 L1214 795", label: "read", lx: 1175, ly: 772 },
+            { d: "M380 290 L554 290", label: "track", lx: 467, ly: 274 },
+            { d: "M380 460 L554 460", label: "events", lx: 467, ly: 444 },
+            { d: "M380 630 C470 630 470 500 554 500", label: "ask", lx: 430, ly: 670 },
+            { d: "M380 800 C480 800 480 535 554 535", label: "import", lx: 440, ly: 840 },
+            { d: "M720 550 L720 714", label: "store", lx: 736, ly: 640, anchor: "start" },
+            { d: "M880 720 L880 556", label: "pg_cron", lx: 896, ly: 640, anchor: "start" },
+            { d: "M1040 290 L1214 290", label: "alert", lx: 1127, ly: 274 },
+            { d: "M1040 460 L1214 460", label: "email", lx: 1127, ly: 444 },
+            { d: "M1040 520 C1130 520 1130 630 1214 630", label: "POST", lx: 1160, ly: 672 },
+            { d: "M1040 800 L1214 800", label: "read", lx: 1127, ly: 784 },
           ],
         });
       </script>

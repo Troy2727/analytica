@@ -22,10 +22,13 @@
 Free website analytics you install with one script tag. Analytica records page views, visits, traffic sources,
 locations, devices and browsers, measures your real visitors' Core Web Vitals, catches JavaScript errors in their
 browsers, runs Google PageSpeed on your site, and DMs you on Discord when your backend sends a custom event.
+It also shows who is on your site right now and replays each visit, checks your site every 5 minutes and publishes
+a status page, tracks health targets, emails you reports, imports your Google Analytics history, and lets AI
+apps, the terminal and Grafana read your numbers.
 
 **Live:** [analytica-phi.vercel.app](https://analytica-phi.vercel.app)
 
-![Analytica dashboard](./public/hero-dashboard-v5.jpg)
+![Analytica dashboard](./docs/screenshots/dashboard.png)
 
 ## <img src="docs/icons/play.svg" width="24" height="24" alt="" /> Try the demo
 
@@ -45,57 +48,113 @@ change its password, Discord ID or demo website.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/icons/timer.svg" width="20" height="20" alt="" /> <b>Bounce rate and visit duration</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      <img src="docs/icons/globe.svg" width="20" height="20" alt="" /> <b>Audience: visitor globe and busiest times</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      A WebGL globe of where your visitors come from (drag to turn it, unroll it into a flat map, pick a country to face it) beside a ranked countries table, and a weekday-by-hour heatmap of your busiest times in the site's timezone. On the Audience tab.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/icons/radio.svg" width="20" height="20" alt="" /> <b>Live visitors</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      How many people are on the site right now (a page view in the last 5 minutes), a feed of page views as they arrive, and a Live now globe that rings a country when it gets a new visit. It reconnects on its own and says when its numbers are out of date. At the top of the Audience tab.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/icons/list-tree.svg" width="20" height="20" alt="" /> <b>Sessions</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Every visit in the range with its start time, pages, length, entry page, place, device and any errors or slow loads. Open one to see its pages, clicks, page speed and errors in time order. Each error on the Errors tab links to the visit it happened in.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/icons/flag.svg" width="20" height="20" alt="" /> <b>Markers</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Pins on the traffic chart for deploys, incidents, campaigns and notes, each with its own color and an optional link. Add them on the dashboard, or from CI with one <code>POST /api/markers</code> (Settings has a ready-made GitHub Actions step), so every deploy shows up next to the traffic it changed.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/icons/shield-check.svg" width="20" height="20" alt="" /> <b>Health targets</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Targets for uptime, fast pages (real-user LCP) and error-free visits over 7 or 28 days, with how much room for failure is left, a burndown and the burn rate. A Discord DM goes out when the budget burns 14.4 times too fast over an hour, or 6 times over 6 hours. On the Health tab.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/icons/trending-up.svg" width="20" height="20" alt="" /> <b>Expected traffic</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Page views per hour against the range that's normal for that hour of the week, learned from the last 4 weeks. The traffic alert uses it: it fires when the last 3 hours fall below that range, not on a fixed 50% drop. On the General tab.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/icons/mail.svg" width="20" height="20" alt="" /> <b>Email reports</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Daily, weekly or monthly emails at a local time you pick, to you and up to 10 more addresses: visitors, page views, top pages, referrers, countries, Web Vitals and uptime against the previous period. Send now, preview and pause, plus a one-click unsubscribe in every email. On the Settings tab.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/icons/signal.svg" width="20" height="20" alt="" /> <b>Status page</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      A public page at a secret link that shows whether the site is up, a bar for each of the last 90 days, the uptime, the average response time and past outages. It's built from the uptime checks, so there's nothing to write, and it never shows traffic. On the Settings tab.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/icons/history.svg" width="20" height="20" alt="" /> <b>Import from Google Analytics 4</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Connect Google, pick a GA4 property, and its daily totals and top lists are copied in up to the day before your first Analytica visit, so the dashboard goes back years instead of starting on install day. No day is counted twice, and a switch hides the imported history. On the Settings tab.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/icons/bot.svg" width="20" height="20" alt="" /> <b>AI apps and the terminal</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Ask Claude, Codex, Gemini, Cursor or a script about your sites: a read-only stats API, an <code>analytica</code> CLI and an <code>analytica-mcp</code> server with six tools. <b>Settings → Connect your AI</b> has the setup for each app with your key filled in. <a href="#-ai-apps-the-terminal-and-grafana">More below.</a>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <img src="docs/icons/layout-dashboard.svg" width="20" height="20" alt="" /> <b>Grafana</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      A read-only JSON feed for Grafana's Infinity data source and a dashboard file to import: totals, a table comparing your sites, and page views over time for whatever range you pick in Grafana. <b>Settings → Show in Grafana</b> walks you through it.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/icons/timer.svg" width="20" height="20" alt="" /> <b>Bounce rate and visit duration</b><br />
       The share of sessions that viewed only one page and the average time between a session's first and last page view, plus bounce rate and time on page for each top page.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/icons/git-compare-arrows.svg" width="20" height="20" alt="" /> <b>Compare to previous period</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      <img src="docs/icons/git-compare-arrows.svg" width="20" height="20" alt="" /> <b>Compare to previous period</b><br />
       Change badges on every stat tile and a dashed line for the previous period on the traffic chart.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/icons/target.svg" width="20" height="20" alt="" /> <b>Goals and funnels</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      <img src="docs/icons/target.svg" width="20" height="20" alt="" /> <b>Goals and funnels</b><br />
       A goal counts the sessions that reach a page or a set of pages (<code>/pricing</code>, <code>/blog*</code>); a funnel shows how many sessions get through 2 to 8 pages in order, and where they drop off.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/icons/external-link.svg" width="20" height="20" alt="" /> <b>Outbound links and file downloads</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      <img src="docs/icons/external-link.svg" width="20" height="20" alt="" /> <b>Outbound links and file downloads</b><br />
       The links visitors click to leave your site and the files they download, each in its own card.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/icons/share-2.svg" width="20" height="20" alt="" /> <b>Share link</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      <img src="docs/icons/share-2.svg" width="20" height="20" alt="" /> <b>Share link</b><br />
       A public, read-only link to a site's General and Performance tabs. Anyone with the link can view it without signing in; revoking it stops it working at once. Shared pages aren't indexed or tracked.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/icons/list-filter.svg" width="20" height="20" alt="" /> <b>Click to filter</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      <img src="docs/icons/list-filter.svg" width="20" height="20" alt="" /> <b>Click to filter</b><br />
       Click any row on the General tab (a page, source, location, operating system, device or browser) to filter the whole dashboard to the sessions that match. Filters stack as removable chips and live in the URL, so a filtered view can be bookmarked or shared, and the back button undoes the last one.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/icons/activity.svg" width="20" height="20" alt="" /> <b>Real-user Web Vitals</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      <img src="docs/icons/activity.svg" width="20" height="20" alt="" /> <b>Real-user Web Vitals</b><br />
       LCP, INP, CLS, FCP and TTFB measured in your visitors' browsers, rated against Google's good and poor thresholds at p50, p75, p90 or p99, with a daily trend and a breakdown by page, device, browser and country. On the Performance tab.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/icons/bug.svg" width="20" height="20" alt="" /> <b>JavaScript errors</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      <img src="docs/icons/bug.svg" width="20" height="20" alt="" /> <b>JavaScript errors</b><br />
       Uncaught errors and unhandled promise rejections from your visitors' browsers, grouped by message, with how often each happens, how many sessions it hit and a trend, plus every occurrence's stack trace, page, browser, OS and country. On the Errors tab.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/icons/heart-pulse.svg" width="20" height="20" alt="" /> <b>Uptime monitoring</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      <img src="docs/icons/heart-pulse.svg" width="20" height="20" alt="" /> <b>Uptime monitoring</b><br />
       Every site is checked from our servers every 5 minutes: up/down status, a strip of recent checks, response time, uptime over 24 hours, 7 days and 30 days, and every status change. A failed check shows "Checking" until the next one confirms an outage, and a Discord DM goes out when the site goes down and when it's back. On the Performance tab.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/icons/bell-ring.svg" width="20" height="20" alt="" /> <b>Smart alerts</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
-      Discord DMs when JavaScript errors spike or a new error type appears, when a real-user Web Vital stays poor for 6 hours, or when page views drop by half against the same time last week, plus a weekly summary every Monday. Each alert has a cooldown, every site can switch each one off, and the history is on the Settings tab.
+      <img src="docs/icons/bell-ring.svg" width="20" height="20" alt="" /> <b>Smart alerts</b><br />
+      Discord DMs when JavaScript errors spike or a new error type appears, when a real-user Web Vital stays poor for 6 hours, when traffic falls below its expected range, or when a health target's budget burns too fast, plus a weekly summary every Monday. Each alert has a cooldown, every site can switch each one off, and the history is on the Settings tab.
     </td>
   </tr>
   <tr>
     <td colspan="2" valign="top">
-      <img src="docs/icons/send.svg" width="20" height="20" alt="" /> <b>Webhooks</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      <img src="docs/icons/send.svg" width="20" height="20" alt="" /> <b>Webhooks</b><br />
       Analytica POSTs an event to a server you own when a site goes down or comes back up, when JavaScript errors burst, or when a Web Vital stays poor. Every payload is signed with HMAC-SHA256 so you can prove it came from Analytica, a failed delivery retries up to 6 times with exponential backoff, and every attempt is logged with its status, latency and the response your server sent back. Endpoints that fail 10 times in a row turn themselves off and tell you why. On the Settings tab.
     </td>
   </tr>
@@ -127,6 +186,61 @@ change its password, Discord ID or demo website.
     <td width="50%" valign="top">
       <img src="docs/icons/download.svg" width="20" height="20" alt="" /> <b>Export</b><br />
       Download page views, visits and events as CSV.
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td colspan="2" valign="top">
+      <img src="docs/screenshots/visitor-map.gif" alt="The visitor globe turning, facing the United States, then unrolling into a flat map and back" /><br />
+      <sub>Audience tab: drag the WebGL globe, pick a country to turn it into view, or switch to the flat map.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/audience-heatmap.gif" alt="Busiest times heatmap with hover details on five cells" /><br />
+      <sub>Busiest times: hover any hour for its visitors and share of traffic.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/health-targets.gif" alt="Uptime target of 99.5% over 28 days with 90.1% of its budget left" /><br />
+      <sub>Health targets: hover the charts to see the outage hour and the budget left after it.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/sessions.gif" alt="Sessions list, then one visit opened with its details and journey" /><br />
+      <sub>Sessions: open any visit to see where it came from, its page speed and its journey.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/status-page.png" alt="Public status page with 90 daily uptime bars" /><br />
+      <sub>The public status page: up now, 90 days of daily bars, past outages.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/markers.png" alt="Traffic chart with five markers and the markers list" /><br />
+      <sub>Markers: deploys, campaigns and incidents pinned on the traffic chart.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/expected-traffic.png" alt="Expected traffic chart with a normal range and a dip below it" /><br />
+      <sub>Expected traffic: each hour against its normal range, with a 3-hour dip flagged.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/email-reports.png" alt="Email reports panel with a weekly report to three people" /><br />
+      <sub>Email reports: a weekly summary to three inboxes.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/import-history.png" alt="Import history panel with one finished Google Analytics import" /><br />
+      <sub>Import history: one Google Analytics 4 property brought in.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <img src="docs/screenshots/imported-history.png" alt="Lifetime traffic chart with almost three years of imported history" /><br />
+      <sub>Lifetime view with the imported Google Analytics history before Analytica's own data.</sub>
     </td>
   </tr>
 </table>
@@ -317,6 +431,45 @@ vetted address with the resolver pinned, so DNS rebinding can't reach anything
 internal. Requests time out after 10 seconds and we read at most 4 KB of your
 response.
 
+## <img src="docs/icons/bot.svg" width="24" height="24" alt="" /> AI apps, the terminal and Grafana
+
+![Connect your AI](./docs/screenshots/connect-your-ai.png)
+
+Every one of these uses the API key from **Settings → API Key Management**, is read-only, and only sees the
+websites on that key's account. A site on another account answers with the same 404 as a site that doesn't exist.
+
+**Claude Code, Claude Desktop, Cursor, Codex and Gemini CLI.** **Settings → Connect your AI** shows the setup for
+each app with your key filled in. For Claude Code it's one command:
+
+```bash
+claude mcp add --scope user --env ANALYTICA_API_KEY=YOUR_API_KEY analytica -- npx -y --package=https://analytica-phi.vercel.app/cli/analytica-cli-0.1.0.tgz analytica-mcp
+```
+
+Then ask things like "How did example.com do this week?" or "Any new errors?". The MCP server has six tools:
+`list_sites`, `get_stats`, `get_live_visitors`, `get_errors`, `get_performance` and `get_uptime`.
+
+**The terminal.** The same package has an `analytica` command. Add `--json` to any command for one JSON object.
+
+```bash
+npm install -g https://analytica-phi.vercel.app/cli/analytica-cli-0.1.0.tgz
+analytica login                      # paste your API key
+analytica stats example.com -p 7d    # visitors, page views, top pages, sources, countries
+analytica live example.com --watch   # who's on the site right now
+```
+
+The other commands are `status`, `sites`, `errors`, `performance` and `uptime`. See [`cli/README.md`](cli/README.md).
+
+**The API.** `GET /api/v1/sites` and `GET /api/v1/sites/<domain>/<stats|live|errors|performance|uptime|timeseries>`
+with `Authorization: Bearer <API key>`. Pick the window with `period=24h|7d|30d|90d|1y`, or with `from` and `to`
+(epoch milliseconds or ISO dates, up to 366 days). About 60 requests a minute per key.
+
+**Grafana.** Install the Infinity plugin, add it as a data source with your key as a Bearer token, then download
+the dashboard from **Settings → Show in Grafana** and import it. It has four totals, a table comparing your
+sites and a page-views chart, all following Grafana's time picker. The dashboard file never contains your key.
+`GET /api/v1/grafana/report` returns one row per site for your own panels.
+
+![Show in Grafana](./docs/screenshots/show-in-grafana.png)
+
 ## <img src="docs/icons/network.svg" width="24" height="24" alt="" /> How it works
 
 <p align="center">
@@ -327,18 +480,26 @@ response.
   <p align="center"><sub>Click the diagram to see it full size.</sub></p>
 </p>
 
-- **Next.js 16 (App Router)** on Vercel serves the dashboard and five API routes:
-  `/api/track` (tracking script), `/api/events` (custom events), `/api/share` (data for share links, checked
-  against the token on every request), `/api/keepalive` (a daily Vercel Cron that keeps the free Supabase
-  project awake) and `/api/monitor` (uptime checks and smart alerts).
+- **Next.js 16 (App Router)** on Vercel serves the dashboard, the public share and status pages, and these API
+  routes: `/api/track` (tracking script), `/api/events` (custom events), `/api/share` (data for share links,
+  checked against the token on every request), `/api/keepalive` (a daily Vercel Cron that keeps the free Supabase
+  project awake), `/api/monitor` (uptime checks and smart alerts), `/api/v1` (the read-only stats API behind the
+  CLI, the MCP server and Grafana), `/api/markers` (chart markers from CI), `/api/webhooks` (endpoints, test
+  sends and the dispatcher), `/api/reports` (email reports, previews, sending and unsubscribe) and `/api/imports`
+  (Google sign-in and the Google Analytics import worker).
 - **Supabase pg_cron** calls `/api/monitor` every 5 minutes with a shared secret (`CRON_SECRET`, read from
   Supabase Vault at run time). Each run checks every site's home page (private and internal addresses are never
   requested), updates its up/down state, DMs owners on a change, and every 15 minutes evaluates the alert rules.
+  With the same secret it calls the webhook dispatcher and the import worker every minute and the report sender
+  every 5 minutes. An hourly job in the database rolls uptime checks into daily totals for status pages, and
+  nightly jobs delete old rows.
 - **Supabase (Postgres + Auth)** stores `users`, `websites`, `page_views`, `visits`, `page_engagement`,
   `link_events`, `web_vitals`, `js_errors`, `events`, `goals`, `funnels`, `share_links`, and for monitoring
-  `uptime_checks`, `uptime_state`, `uptime_events`, `alert_settings` and `alert_events`. Row-level security limits every dashboard query
-  to the signed-in user's own websites. Requests without a user session (API-key events, PageSpeed server
-  actions, share links) use the service role and check ownership or the share token in code.
+  `uptime_checks`, `uptime_state`, `uptime_events`, `uptime_days`, `alert_settings`, `alert_events`,
+  `health_targets` and `status_pages`, plus `markers`, the `webhook_*` tables, the `scheduled_report*` tables and
+  the `import*` tables. Row-level security limits every dashboard query to the signed-in user's own websites.
+  Requests without a user session (API-key events and stats, PageSpeed server actions, share links, status pages)
+  use the service role and check ownership or the token in code.
 - Visitor location comes from Vercel's geo headers; no IP addresses are stored.
 
 Tracked rows are linked to a website by its domain, not by a foreign key:
@@ -355,13 +516,16 @@ Tracked rows are linked to a website by its domain, not by a foreign key:
 app/                  pages and API routes
   site/[website]/     analytics for one website (tabs live in components/site)
   share/              public read-only dashboard for share links
-  api/                track, events, share, keepalive, monitor
+  status/             public status pages
+  api/                track, events, share, keepalive, monitor, v1, markers, webhooks, reports, imports
 actions/pagespeed.ts  server actions: run and read PageSpeed results
 components/           UI; components/ui holds shadcn/ui and Magic UI primitives
 lib/                  Supabase clients, queries, analytics math, formatting, CSV
 public/tracking-script.js
 supabase/migrations/  schema, RLS policies, demo-account protection
 e2e/                  Playwright tests
+cli/                  the analytica CLI and analytica-mcp server (no dependencies)
+skills/analytica/     a skill that teaches Claude Code to use the CLI
 ```
 
 ## <img src="docs/icons/layers.svg" width="24" height="24" alt="" /> Tech stack
@@ -402,7 +566,12 @@ You need Node 20+ and a Supabase project.
    SUPABASE_SERVICE_ROLE_KEY=<service role key>    # server only
    GOOGLE_PAGESPEED_API_KEY=<key>                  # optional, for the Performance tab
    DISCORD_BOT_TOKEN=<token>                       # optional, for event and alert DMs
-   CRON_SECRET=<long random string>                # optional, for uptime monitoring and alerts
+   CRON_SECRET=<long random string>                # optional, for uptime monitoring, alerts and scheduled jobs
+   WEBHOOK_SECRET_KEY=<openssl rand -base64 32>    # optional, for webhooks
+   RESEND_API_KEY=<key>                            # optional, for email reports
+   REPORTS_FROM="Analytica <reports@yourdomain.com>"  # optional, a verified Resend sender
+   GOOGLE_CLIENT_ID=<id>                           # optional, for the Google Analytics import
+   GOOGLE_CLIENT_SECRET=<secret>                   # optional, for the Google Analytics import
    ```
 
 3. `npm install` and `npm run dev`, then open http://localhost:3000.
@@ -410,6 +579,12 @@ You need Node 20+ and a Supabase project.
    (`select vault.create_secret('<value>', 'cron_secret');`, never in a file), set your deployment's URL in
    `supabase/migrations/016_monitor_schedule.sql`, and apply it. Stop the checks with
    `select cron.unschedule('analytica-monitor');`.
+5. Optional, the Google Analytics import: in Google Cloud, enable the Google Analytics Data API and Admin API,
+   create a web OAuth client with the scope `analytics.readonly`, and add
+   `https://<your deployment>/api/imports/google/callback` as a redirect URI.
+
+Every variable after the service role key is optional and only needed for its own feature. `.env.example` lists
+them all.
 
 The tracking script always reports to the production API, so point `ENDPOINT` in `public/tracking-script.js` at
 your own deployment if you self-host.
