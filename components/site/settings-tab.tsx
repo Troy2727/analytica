@@ -15,6 +15,7 @@ import ReportsPanel from "@/components/site/reports-panel";
 import ShareLinkPanel from "@/components/site/share-link-panel";
 import StatusPagePanel from "@/components/site/status-page-panel";
 import TimezoneSetting from "@/components/site/timezone-setting";
+import { allRows } from "@/lib/all-rows";
 import { downloadCsv } from "@/lib/csv";
 import { supabase } from "@/lib/supabase";
 
@@ -78,19 +79,18 @@ function ExportRow({
 export default function SettingsTab({ domain, importReturn }: { domain: string; importReturn?: string | null }) {
   async function exportTraffic() {
     const [views, visits] = await Promise.all([
-      supabase.from("page_views").select("*").eq("domain", domain),
-      supabase.from("visits").select("*").eq("website_id", domain),
+      allRows(() => supabase.from("page_views").select("*").eq("domain", domain).order("id")),
+      allRows(() => supabase.from("visits").select("*").eq("website_id", domain).order("session_id")),
     ]);
-    downloadCsv(views.data ?? [], `${domain}-page-views.csv`);
-    downloadCsv(visits.data ?? [], `${domain}-visits.csv`);
+    downloadCsv(views.data, `${domain}-page-views.csv`);
+    downloadCsv(visits.data, `${domain}-visits.csv`);
   }
 
   async function exportEvents() {
-    const { data } = await supabase
-      .from("events")
-      .select("id, event_name, message, domain, created_at")
-      .eq("website_id", domain);
-    downloadCsv(data ?? [], `${domain}-custom-events.csv`);
+    const { data } = await allRows(() =>
+      supabase.from("events").select("id, event_name, message, domain, created_at").eq("website_id", domain).order("id")
+    );
+    downloadCsv(data, `${domain}-custom-events.csv`);
   }
 
   return (
