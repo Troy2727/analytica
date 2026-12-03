@@ -1,4 +1,5 @@
-// Read-only stats API: `GET /api/v1/sites` and `GET /api/v1/sites/<domain>/<stats|live|errors|performance|uptime>`,
+// Read-only stats API: `GET /api/v1/sites`, `GET /api/v1/grafana/report` and
+// `GET /api/v1/sites/<domain>/<stats|live|errors|performance|uptime|timeseries>`,
 // with `Authorization: Bearer <API key>`. See lib/api-v1.ts.
 
 import { NextRequest, NextResponse } from "next/server";
