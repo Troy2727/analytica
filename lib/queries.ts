@@ -4,6 +4,7 @@
 import { supabase } from "@/lib/supabase";
 import { timeframeStart } from "@/lib/timeframe";
 import type { CountryRow, HeatRow } from "@/lib/audience";
+import type { ImportedSummary } from "@/lib/imported";
 import type { Marker } from "@/lib/markers";
 import type { CustomEvent, Engagement, JsError, LinkEvent, PageView, Visit, WebVital, Website } from "@/types";
 
@@ -15,6 +16,8 @@ export interface SiteData {
   linkEvents: LinkEvent[];
   webVitals: WebVital[];
   jsErrors: JsError[];
+  /** Finished Google Analytics imports in the timeframe (null before migration 023). */
+  imported: ImportedSummary | null;
   markers: Marker[];
   asOf: number; // the moment the timeframe was measured back from
 }
@@ -46,7 +49,7 @@ export async function getSiteData(domain: string, timeframe: string): Promise<Si
     .eq("website_id", domain)
     .order("created_at", { ascending: false });
 
-  const [v, s, e, g, l, w, j, m] = await Promise.all([
+  const [v, s, e, g, l, w, j, imported, m] = await Promise.all([
     views.returns<PageView[]>(),
     visits.returns<Visit[]>(),
     events.returns<CustomEvent[]>(),
@@ -54,6 +57,7 @@ export async function getSiteData(domain: string, timeframe: string): Promise<Si
     links.returns<LinkEvent[]>(),
     vitals.returns<WebVital[]>(),
     errors.returns<JsError[]>(),
+    getImportedSummary(domain, since ? Date.parse(since) : null, null),
     markers.returns<Marker[]>(),
   ]);
   const error = v.error ?? s.error ?? e.error;
@@ -74,27 +78,49 @@ export async function getSiteData(domain: string, timeframe: string): Promise<Si
     linkEvents: l.data ?? [],
     webVitals: w.data ?? [],
     jsErrors: j.data ?? [],
+    imported,
     markers: m.data ?? [],
     asOf,
   };
 }
 
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * Finished imports summed over [since, until) by day (null bounds are open).
+ * Null on error, e.g. before migration 023, so the dashboard still works.
+ */
+export async function getImportedSummary(domain: string, since: number | null, until: number | null): Promise<ImportedSummary | null> {
+  const { data, error } = await supabase.rpc("imported_summary", {
+    p_domain: domain,
+    p_since: since === null ? null : isoDay(since),
+    p_until: until === null ? null : isoDay(until),
+  });
+  if (error) {
+    console.error("Imported history query failed:", error.message); // before migration 023
+    return null;
+  }
+  return data as ImportedSummary;
+}
+
 export interface PeriodData {
   pageViews: PageView[];
   visits: Visit[];
+  imported: ImportedSummary | null;
 }
 
 /** Page views and visits in [start, end), for comparing with an earlier period. */
 export async function getPeriodData(domain: string, start: number, end: number): Promise<PeriodData> {
   const from = new Date(start).toISOString();
   const to = new Date(end).toISOString();
-  const [v, s] = await Promise.all([
+  const [v, s, imported] = await Promise.all([
     supabase.from("page_views").select("*").eq("domain", domain).gte("created_at", from).lt("created_at", to).returns<PageView[]>(),
     supabase.from("visits").select("*").eq("website_id", domain).gte("created_at", from).lt("created_at", to).returns<Visit[]>(),
+    getImportedSummary(domain, start, end),
   ]);
   const error = v.error ?? s.error;
   if (error) throw new Error(error.message);
-  return { pageViews: v.data ?? [], visits: s.data ?? [] };
+  return { pageViews: v.data ?? [], visits: s.data ?? [], imported };
 }
 
 /** Page views in the last `minutes` minutes: a rough "people on the site now". */

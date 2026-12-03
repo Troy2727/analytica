@@ -11,6 +11,7 @@ import {
   Download,
   ExternalLink,
   Globe,
+  History,
   MapPin,
   Monitor,
   MousePointerClick,
@@ -27,17 +28,15 @@ import { StatTile } from "@/components/site/stat-tile";
 import { ChangeBadge } from "@/components/site/change-badge";
 import { CompareToggle } from "@/components/site/compare-toggle";
 import { FilterBar } from "@/components/site/filter-bar";
+import { Switch } from "@/components/site/switch";
 import MarkersPanel from "@/components/site/markers-panel";
 import TrafficChart, { type ChartComparison, type Series } from "@/components/site/traffic-chart";
 import type { Comparison } from "@/hooks/useComparison";
 import useUrlFilters from "@/hooks/useUrlFilters";
 import {
-  buildSessions,
   METRICS,
   pageSessionStats,
-  pagesPerSession,
-  pagesPerSessionValue,
-  sessionMetrics,
+  sourceLabel,
   topBrowsers,
   topCities,
   topCountries,
@@ -59,6 +58,16 @@ import {
   setFilter,
 } from "@/lib/filters";
 import { capitalize, compactNumber, formatDuration, formatPercent } from "@/lib/format";
+import {
+  hasImported,
+  type ImportedSummary,
+  lastImportedDay,
+  mergeCities,
+  mergeTally,
+  pagesPerSessionText,
+  type Totals,
+  totalsOf,
+} from "@/lib/imported";
 import type { Marker, SharedMarker } from "@/lib/markers";
 import { getActiveUsers } from "@/lib/queries";
 import { timeframeStart, withinTimeframe } from "@/lib/timeframe";
@@ -135,7 +144,15 @@ const PAGES_PER_SESSION = {
   changeKind: "relative" as ChangeKind,
   lowerIsBetter: false,
   format: (n: number | null) => (n === null ? "—" : n.toFixed(1)),
-  value: pagesPerSessionValue,
+};
+
+type TileMetric = { key: keyof Totals; changeKind: ChangeKind; lowerIsBetter: boolean; format: (n: number | null) => string };
+
+/** "Mar 5, 2024": the first day after the imported history. */
+const nativeFrom = (summary: ImportedSummary) => {
+  const date = new Date(`${lastImportedDay(summary)}T12:00:00`);
+  date.setDate(date.getDate() + 1);
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 };
 
 /**
@@ -151,6 +168,7 @@ export default function GeneralTab({
   comparison,
   activeUsers: fixedActiveUsers,
   linkEvents: allLinkEvents,
+  imported,
   markers: allMarkers = [],
   onMarkersChange,
   belowChart,
@@ -165,6 +183,8 @@ export default function GeneralTab({
   comparison?: Comparison;
   /** A known count (shared view); without it the owner view polls for one. */
   activeUsers?: number;
+  /** History imported from Google Analytics for the timeframe (owner view only). */
+  imported?: ImportedSummary | null;
   /** Deploys and other moments on the chart. */
   markers?: (Marker | SharedMarker)[];
   /** Owner view: lets the Markers panel add and delete. */
@@ -183,9 +203,22 @@ export default function GeneralTab({
     [unfilteredPrevious, filters]
   );
   const windows = comparison?.windows;
+  // Imported history is daily totals: it can't be split by a filter, so a filter leaves it out.
+  const importedPref = `analytica:imported:${domain}`;
+  const [includeImported, setIncludeImported] = useState(() => typeof window === "undefined" || localStorage.getItem(importedPref) !== "off");
+  const toggleImported = () => {
+    localStorage.setItem(importedPref, includeImported ? "off" : "on");
+    setIncludeImported(!includeImported);
+  };
+  const useImported = includeImported && filters.length === 0;
+  const currentImported = useImported && hasImported(imported) ? imported : null;
+  const previousImported = useImported && hasImported(unfilteredPrevious?.imported) ? unfilteredPrevious.imported : null;
   const chartComparison: ChartComparison | null = useMemo(
-    () => (previous && windows ? { previous, windowMs: windows.windowMs, asOf: windows.currentEnd } : null),
-    [previous, windows]
+    () =>
+      previous && windows
+        ? { previous: { ...previous, imported: previousImported }, windowMs: windows.windowMs, asOf: windows.currentEnd }
+        : null,
+    [previous, previousImported, windows]
   );
   const [activeUsers, setActiveUsers] = useState(0);
   const [countriesOnly, setCountriesOnly] = useState(false);
@@ -215,7 +248,7 @@ export default function GeneralTab({
     return () => clearInterval(timer);
   }, [domain, fixedActiveUsers]);
 
-  if (withinTimeframe(allPageViews, timeframe).length === 0 && withinTimeframe(allVisits, timeframe).length === 0) {
+  if (withinTimeframe(allPageViews, timeframe).length === 0 && withinTimeframe(allVisits, timeframe).length === 0 && !hasImported(imported)) {
     return (
       <>
         {comparison && <CompareToggle comparison={comparison} />}
@@ -228,9 +261,11 @@ export default function GeneralTab({
     );
   }
 
-  const { bounceRate, visitDuration } = sessionMetrics(buildSessions(pageViews));
+  const current = totalsOf(pageViews, visits, currentImported);
+  const before = previous ? totalsOf(previous.pageViews, previous.visits, previousImported) : null;
+  const lists = currentImported?.lists ?? {};
   const perPage = pageSessionStats(pageViews, engagement);
-  const pageRows: RankedRow[] = topPages(pageViews).map(({ label, count }) => ({
+  const pageRows: RankedRow[] = mergeTally(topPages(pageViews), lists.page).map(({ label, count }) => ({
     key: label,
     count,
     content: <span className="block max-w-[80%] truncate">/{label}</span>,
@@ -253,21 +288,20 @@ export default function GeneralTab({
   const selectable = (key: Series) => ({ selected: series === key, onSelect: () => setSeries(key) });
 
   /** A tile's comparison: loading, or the change badge and previous value. */
-  const compareTile = (metric: Pick<typeof PAGES_PER_SESSION, "changeKind" | "lowerIsBetter" | "format" | "value">) => {
+  const compareTile = (metric: TileMetric) => {
     if (comparison?.status === "loading") return "loading" as const;
-    if (!previous) return undefined;
-    const before = metric.value(previous.pageViews, previous.visits);
-    const change = changeOf(metric.changeKind, metric.value(pageViews, visits), before);
+    if (!before) return undefined;
+    const change = changeOf(metric.changeKind, current[metric.key], before[metric.key]);
     return {
       badge: change === null ? null : <ChangeBadge change={change} kind={metric.changeKind} lowerIsBetter={metric.lowerIsBetter} />,
-      previous: metric.format(before),
+      previous: metric.format(before[metric.key]),
     };
   };
 
-  const sourceRows: RankedRow[] = topSources(visits).map(({ label, count }) => ({ key: label, count, content: label }));
+  const sourceRows: RankedRow[] = mergeTally(topSources(visits), lists.source, sourceLabel).map(({ label, count }) => ({ key: label, count, content: label }));
 
   const locationRows: RankedRow[] = countriesOnly
-    ? topCountries(pageViews).map(({ label, count }) => ({
+    ? mergeTally(topCountries(pageViews), lists.country).map(({ label, count }) => ({
         key: label,
         count,
         content: (
@@ -277,7 +311,7 @@ export default function GeneralTab({
           </span>
         ),
       }))
-    : topCities(pageViews).map((place) => ({
+    : mergeCities(topCities(pageViews), lists.city).map((place) => ({
         key: `${place.city}|${place.region}|${place.country}`,
         count: place.count,
         content: (
@@ -302,30 +336,61 @@ export default function GeneralTab({
         onClear={() => setFilters([])}
       />
 
+      {hasImported(imported) && (
+        <div
+          data-testid="imported-bar"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-navy-800 bg-navy-900/30 px-4 py-3 text-sm text-neutral-300 backdrop-blur-sm"
+        >
+          <span className="flex items-center gap-2">
+            <History aria-hidden className="h-4 w-4 shrink-0 text-emerald-400" />
+            {filters.length
+              ? "Imported history is left out while a filter is on."
+              : includeImported
+                ? `Before ${nativeFrom(imported)}: imported from Google Analytics.`
+                : "Imported Google Analytics history is hidden."}
+          </span>
+          <span className="flex items-center gap-3 text-neutral-400">
+            Include imported history
+            <Switch checked={includeImported} disabled={false} label="Include imported history" onChange={toggleImported} />
+          </span>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-6 lg:grid-cols-3 xl:grid-cols-6">
-        <StatTile icon={Users} label="Total Visits" value={compactNumber(visits.length)} {...selectable("visits")} compare={compareTile(METRICS.visits)} />
+        <StatTile
+          icon={Users}
+          label="Total Visits"
+          value={compactNumber(current.visits)}
+          {...selectable("visits")}
+          compare={compareTile({ key: "visits", ...METRICS.visits })}
+        />
         <StatTile
           icon={MousePointerClick}
           label="Page Views"
-          value={compactNumber(pageViews.length)}
+          value={compactNumber(current.pageViews)}
           {...selectable("pageViews")}
-          compare={compareTile(METRICS.pageViews)}
+          compare={compareTile({ key: "pageViews", ...METRICS.pageViews })}
         />
         <StatTile
           icon={CornerUpLeft}
           label="Bounce Rate"
-          value={formatPercent(bounceRate)}
+          value={formatPercent(current.bounceRate)}
           {...selectable("bounceRate")}
-          compare={compareTile(METRICS.bounceRate)}
+          compare={compareTile({ key: "bounceRate", ...METRICS.bounceRate })}
         />
         <StatTile
           icon={Timer}
           label="Visit Duration"
-          value={formatDuration(visitDuration)}
+          value={formatDuration(current.visitDuration)}
           {...selectable("visitDuration")}
-          compare={compareTile(METRICS.visitDuration)}
+          compare={compareTile({ key: "visitDuration", ...METRICS.visitDuration })}
         />
-        <StatTile icon={Activity} label="Pages/Session" value={pagesPerSession(pageViews, visits)} compare={compareTile(PAGES_PER_SESSION)} />
+        <StatTile
+          icon={Activity}
+          label="Pages/Session"
+          value={pagesPerSessionText(current)}
+          compare={compareTile({ key: "pagesPerSession", ...PAGES_PER_SESSION })}
+        />
         <StatTile icon={Clock} label="Active Users (~10 mins)" value={fixedActiveUsers ?? activeUsers} />
       </div>
 
@@ -338,6 +403,7 @@ export default function GeneralTab({
             series={series}
             onSeriesChange={setSeries}
             comparison={chartComparison}
+            imported={currentImported?.daily}
             markers={markers}
             highlightAt={highlightAt}
             domain={domain}
@@ -365,9 +431,9 @@ export default function GeneralTab({
             </Button>
           }
         />
-        <RankedList title="Operating Systems" icon={Monitor} rows={filterable("os", withIcon(topOperatingSystems(pageViews), osIcon))} />
-        <RankedList title="Device Types" icon={Smartphone} rows={filterable("device", withIcon(topDevices(pageViews), deviceIcon, capitalize))} />
-        <RankedList title="Browsers" icon={Globe} rows={filterable("browser", withIcon(topBrowsers(pageViews), browserIcon))} />
+        <RankedList title="Operating Systems" icon={Monitor} rows={filterable("os", withIcon(mergeTally(topOperatingSystems(pageViews), lists.os), osIcon))} />
+        <RankedList title="Device Types" icon={Smartphone} rows={filterable("device", withIcon(mergeTally(topDevices(pageViews), lists.device), deviceIcon, capitalize))} />
+        <RankedList title="Browsers" icon={Globe} rows={filterable("browser", withIcon(mergeTally(topBrowsers(pageViews), lists.browser), browserIcon))} />
         {linkEvents && (
           <>
             <RankedList

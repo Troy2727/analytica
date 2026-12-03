@@ -7,6 +7,7 @@ import { CardContent, CardDescription, CardHeader, CardTitle } from "@/component
 import InstallSnippet from "@/components/install-snippet";
 import AlertsPanel from "@/components/site/alerts-panel";
 import DeleteWebsiteButton from "@/components/site/delete-website-button";
+import ImportPanel from "@/components/site/import-panel";
 import DeployMarkersPanel from "@/components/site/deploy-markers-panel";
 import WebhooksPanel from "@/components/site/webhooks-panel";
 import { DocsLink, Panel } from "@/components/site/panel";
@@ -74,7 +75,7 @@ function ExportRow({
 }
 
 /** Install snippet, CSV exports, and deleting the website. */
-export default function SettingsTab({ domain }: { domain: string }) {
+export default function SettingsTab({ domain, importReturn }: { domain: string; importReturn?: string | null }) {
   async function exportTraffic() {
     const [views, visits] = await Promise.all([
       supabase.from("page_views").select("*").eq("domain", domain),
@@ -143,6 +144,8 @@ export default function SettingsTab({ domain }: { domain: string }) {
       <DeployMarkersPanel domain={domain} />
 
       <ReportsPanel domain={domain} />
+
+      <ImportPanel domain={domain} importReturn={importReturn} />
 
       <Panel>
         <CardHeader className="pb-0">

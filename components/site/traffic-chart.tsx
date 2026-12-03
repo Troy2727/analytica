@@ -23,6 +23,7 @@ import {
 } from "@/lib/buckets";
 import { changeOf } from "@/lib/compare";
 import { formatDuration } from "@/lib/format";
+import { addImportedDays, type ImportedDay } from "@/lib/imported";
 import { crowdPins, type MarkerPin, pinsOf, type SharedMarker } from "@/lib/markers";
 import type { PeriodData } from "@/lib/queries";
 import { isHourly, withinTimeframe } from "@/lib/timeframe";
@@ -69,6 +70,7 @@ export default function TrafficChart({
   series,
   onSeriesChange,
   comparison,
+  imported,
   markers = [],
   highlightAt = null,
   domain,
@@ -79,6 +81,8 @@ export default function TrafficChart({
   series: Series;
   onSeriesChange: (series: Series) => void;
   comparison?: ChartComparison | null;
+  /** Imported daily totals to add (day charts only: imports never reach the last 24 hours). */
+  imported?: ImportedDay[];
   /** Deploys and other moments, drawn as dashed lines with a pin on the time axis. */
   markers?: SharedMarker[];
   /** A marker's time: its pin pulses (picked from the Markers list). */
@@ -104,14 +108,13 @@ export default function TrafficChart({
 
   const data: (Bucket | ComparedBucket)[] = useMemo(() => {
     const asOf = comparison?.asOf;
-    const current = buildBuckets(withinTimeframe(pageViews, timeframe, asOf), withinTimeframe(visits, timeframe, asOf), hourly);
+    const native = buildBuckets(withinTimeframe(pageViews, timeframe, asOf), withinTimeframe(visits, timeframe, asOf), hourly);
+    const current = hourly ? native : addImportedDays(native, imported ?? []);
     if (!comparison) return current;
     const { previous, windowMs } = comparison;
-    return mergeBuckets(
-      current,
-      buildBuckets(shiftRows(previous.pageViews, windowMs), shiftRows(previous.visits, windowMs), hourly)
-    );
-  }, [pageViews, visits, timeframe, hourly, comparison]);
+    const previousNative = buildBuckets(shiftRows(previous.pageViews, windowMs), shiftRows(previous.visits, windowMs), hourly);
+    return mergeBuckets(current, hourly ? previousNative : addImportedDays(previousNative, previous.imported?.daily ?? [], windowMs));
+  }, [pageViews, visits, timeframe, hourly, comparison, imported]);
 
   const chartData = useMemo(() => {
     const have = new Set(data.map((b) => b.start));
