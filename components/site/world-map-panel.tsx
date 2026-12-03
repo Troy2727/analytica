@@ -14,6 +14,7 @@ import { METRIC_LABEL, mergeCountryRows, metricText, periodLabel, shareLabel, ty
 import { bucketOf, legendSteps, quantileScale } from "@/lib/color-scale";
 import { compactNumber } from "@/lib/format";
 import { canDrawGlobe, loadCentroids, type Centroids } from "@/lib/geo/world";
+import { LIVE_WINDOW_SECONDS } from "@/lib/live-visitors";
 
 const WorldMap = dynamic(() => import("@/components/site/world-map"), { ssr: false });
 
@@ -23,10 +24,19 @@ interface Props {
   rows: CountryRow[];
   metric: Metric;
   timeframe: string;
+  /** "live": rows are the Live now countries of the last few minutes. */
+  mode?: "period" | "live";
+  /** Live mode: countries that just got a page view. */
+  rings?: { codes: string[]; at: number };
+  /** Live mode: live data is unavailable, so no dots are shown. */
+  liveOffline?: boolean;
 }
 
+const LIVE_PERIOD = `Last ${LIVE_WINDOW_SECONDS / 60} minutes`;
+
 /** Visitors by country: a filled world map, its legend and a ranked table that is also the accessible path. */
-export default function WorldMapPanel({ rows, metric, timeframe }: Props) {
+export default function WorldMapPanel({ rows, metric, timeframe, mode = "period", rings, liveOffline = false }: Props) {
+  const isLive = mode === "live";
   const [world, setWorld] = useState<Centroids | null>(null);
   const [mapFailed, setMapFailed] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -78,21 +88,33 @@ export default function WorldMapPanel({ rows, metric, timeframe }: Props) {
     <CardHeader className="border-b border-navy-800">
       <CardTitle className="flex items-center gap-2 text-xl font-bold text-white">
         <Globe2 aria-hidden className="size-5 text-blue-400" />
-        Visitor map
+        {isLive ? "Live now" : "Visitor map"}
       </CardTitle>
       <CardDescription className="text-neutral-400">
         {summary.countries.length} {summary.countries.length === 1 ? "country" : "countries"} - {compactNumber(summary.total)} {unit}
+        {isLive && ` in the last ${LIVE_WINDOW_SECONDS / 60} minutes`}
       </CardDescription>
     </CardHeader>
   );
+
+  if (isLive && liveOffline) {
+    return (
+      <Panel>
+        {header}
+        <CardContent className="py-10 text-center">
+          <p className="text-neutral-300">Live data is unavailable. The feed above keeps its last rows.</p>
+        </CardContent>
+      </Panel>
+    );
+  }
 
   if (summary.total === 0) {
     return (
       <Panel>
         {header}
         <CardContent className="py-10 text-center">
-          <p className="text-neutral-300">No visitor locations in this period</p>
-          <p className="mt-1 text-sm text-neutral-500">Try a longer timeframe.</p>
+          <p className="text-neutral-300">{isLive ? "No one is on your site right now." : "No visitor locations in this period"}</p>
+          <p className="mt-1 text-sm text-neutral-500">{isLive ? "Dots appear here as visitors arrive." : "Try a longer timeframe."}</p>
         </CardContent>
       </Panel>
     );
@@ -118,7 +140,7 @@ export default function WorldMapPanel({ rows, metric, timeframe }: Props) {
               <p className="text-sm font-semibold text-neutral-100">{d.name}</p>
               <p className="text-sm font-bold text-white">{d.value}</p>
               {d.share && <p className="text-xs text-neutral-400">{d.share}</p>}
-              <p className="text-xs text-neutral-500">{periodLabel(timeframe)}</p>
+              <p className="text-xs text-neutral-500">{isLive ? LIVE_PERIOD : periodLabel(timeframe)}</p>
             </>
           ),
         };
@@ -152,6 +174,7 @@ export default function WorldMapPanel({ rows, metric, timeframe }: Props) {
                 onSelect={setSelected}
                 onHover={(a2, at) => setHover(a2 && at ? { a2, at } : null)}
                 highlight={highlight}
+                rings={isLive ? rings : undefined}
               />
             ) : (
               <div aria-busy="true" className="size-full animate-pulse bg-navy-800/40" />
