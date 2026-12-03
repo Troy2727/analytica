@@ -12,6 +12,7 @@ import { METRICS, type Metric } from "@/lib/analytics";
 import { type Bucket, buildBuckets, type ComparedBucket, mergeBuckets, previousBucketMoment, shiftRows } from "@/lib/buckets";
 import { changeOf } from "@/lib/compare";
 import { formatDuration } from "@/lib/format";
+import { addImportedDays, type ImportedDay } from "@/lib/imported";
 import type { PeriodData } from "@/lib/queries";
 import { isHourly, withinTimeframe } from "@/lib/timeframe";
 import type { PageView, Visit } from "@/types";
@@ -51,6 +52,7 @@ export default function TrafficChart({
   series,
   onSeriesChange,
   comparison,
+  imported,
 }: {
   pageViews: PageView[];
   visits: Visit[];
@@ -58,18 +60,19 @@ export default function TrafficChart({
   series: Series;
   onSeriesChange: (series: Series) => void;
   comparison?: ChartComparison | null;
+  /** Imported daily totals to add (day charts only: imports never reach the last 24 hours). */
+  imported?: ImportedDay[];
 }) {
   const hourly = isHourly(timeframe);
   const data: (Bucket | ComparedBucket)[] = useMemo(() => {
     const asOf = comparison?.asOf;
-    const current = buildBuckets(withinTimeframe(pageViews, timeframe, asOf), withinTimeframe(visits, timeframe, asOf), hourly);
+    const native = buildBuckets(withinTimeframe(pageViews, timeframe, asOf), withinTimeframe(visits, timeframe, asOf), hourly);
+    const current = hourly ? native : addImportedDays(native, imported ?? []);
     if (!comparison) return current;
     const { previous, windowMs } = comparison;
-    return mergeBuckets(
-      current,
-      buildBuckets(shiftRows(previous.pageViews, windowMs), shiftRows(previous.visits, windowMs), hourly)
-    );
-  }, [pageViews, visits, timeframe, hourly, comparison]);
+    const previousNative = buildBuckets(shiftRows(previous.pageViews, windowMs), shiftRows(previous.visits, windowMs), hourly);
+    return mergeBuckets(current, hourly ? previousNative : addImportedDays(previousNative, previous.imported?.daily ?? [], windowMs));
+  }, [pageViews, visits, timeframe, hourly, comparison, imported]);
 
   const yAxis = Y_AXIS[series];
   const previousKey = `prev_${series}` as const;

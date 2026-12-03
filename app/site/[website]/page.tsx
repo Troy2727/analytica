@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import useComparison from "@/hooks/useComparison";
 import useUser from "@/hooks/useUser";
+import { hasImported } from "@/lib/imported";
 import { getSiteData, type SiteData } from "@/lib/queries";
 import { supabase } from "@/lib/supabase";
 import { TIMEFRAMES, withinTimeframe } from "@/lib/timeframe";
@@ -46,6 +47,9 @@ export default function SitePage() {
   const [timeframe, setTimeframe] = useState("0");
   const [data, setData] = useState<SiteData | null>(null);
   const [showDaySummary, setShowDaySummary] = useState(true);
+  const [tab, setTab] = useState("general");
+  // Back from Google's consent screen (/api/imports/google/callback): open Settings, where the import continues.
+  const [importReturn, setImportReturn] = useState<string | null>(null);
   const comparison = useComparison(domain, timeframe, data?.asOf);
 
   useEffect(() => {
@@ -71,7 +75,7 @@ export default function SitePage() {
         setTimeframe(range);
       } catch (error) {
         console.error("Loading site analytics failed:", error);
-        setData({ pageViews: [], visits: [], events: [], engagement: [], linkEvents: [], webVitals: [], jsErrors: [], asOf: Date.now() });
+        setData({ pageViews: [], visits: [], events: [], engagement: [], linkEvents: [], webVitals: [], jsErrors: [], imported: null, asOf: Date.now() });
       }
     },
     [domain]
@@ -81,10 +85,20 @@ export default function SitePage() {
     if (owned) load("0");
   }, [owned, load]);
 
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("import");
+    if (!result) return;
+    setImportReturn(result);
+    setTab("settings");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("import");
+    window.history.replaceState(null, "", url);
+  }, []);
+
   if (!owned || !data) return owned === false ? null : <Loading text="Getting your data..." />;
   // Only a site with no traffic ever gets the install screen; an empty shorter
   // timeframe shows the General tab's "no analytics" message instead.
-  if (data.pageViews.length === 0 && timeframe === "0") return <WaitingForData domain={domain} />;
+  if (data.pageViews.length === 0 && timeframe === "0" && !hasImported(data.imported)) return <WaitingForData domain={domain} />;
 
   return (
     <div className="min-h-screen px-4 py-12">
@@ -127,7 +141,7 @@ export default function SitePage() {
           </div>
         </header>
 
-        <Tabs defaultValue="general" className="w-full">
+        <Tabs value={tab} onValueChange={setTab} className="w-full">
           <TabsList className="mb-2 w-full justify-start overflow-x-auto border border-navy-900 bg-navy-900/30 p-1 backdrop-blur-sm">
             {TABS.map((tab) => (
               <TabsTrigger
@@ -148,6 +162,7 @@ export default function SitePage() {
               linkEvents={data.linkEvents}
               timeframe={timeframe}
               comparison={comparison}
+              imported={data.imported}
             />
           </TabsContent>
           <TabsContent value="audience">
@@ -166,7 +181,7 @@ export default function SitePage() {
             <EventsTab events={data.events} />
           </TabsContent>
           <TabsContent value="settings">
-            <SettingsTab domain={domain} />
+            <SettingsTab domain={domain} importReturn={importReturn} />
           </TabsContent>
         </Tabs>
       </div>
