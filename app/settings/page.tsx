@@ -4,6 +4,7 @@ import { Key } from "lucide-react";
 import { useEffect, useState } from "react";
 import ApiExamples from "@/components/api-examples";
 import ConnectAi from "@/components/connect-ai";
+import ConnectGrafana from "@/components/connect-grafana";
 import CopyButton from "@/components/copy-button";
 import Loading from "@/components/loading";
 import { DocsLink } from "@/components/site/panel";
@@ -117,6 +118,10 @@ export default function SettingsPage() {
           description="Use Analytica from Claude, Codex, Gemini, Cursor or your terminal: ask about traffic, live visitors, errors, speed and uptime."
         >
           <ConnectAi apiKey={account.api ?? null} />
+        </Section>
+
+        <Section title="Show in Grafana" description="See your Analytica numbers in Grafana dashboards. Read-only.">
+          <ConnectGrafana apiKey={account.api ?? null} />
         </Section>
 
         <Section
