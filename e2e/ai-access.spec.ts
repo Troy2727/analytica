@@ -422,7 +422,7 @@ test.describe("connect your AI snippets", () => {
       env: { ANALYTICA_API_KEY: "abc123", ANALYTICA_URL: origin },
     });
     expect(all[0].code).toBe(
-      `claude mcp add --scope user --env ANALYTICA_API_KEY=abc123 --env ANALYTICA_URL=${origin} analytica -- npx -y --package=${origin}/cli/analytica-cli-${CLI_VERSION}.tgz analytica-mcp`
+      `claude mcp add --scope user analytica --env ANALYTICA_API_KEY=abc123 --env ANALYTICA_URL=${origin} -- npx -y --package=${origin}/cli/analytica-cli-${CLI_VERSION}.tgz analytica-mcp`
     );
     expect(all[3].code).toContain('env = { ANALYTICA_API_KEY = "abc123", ANALYTICA_URL = "https://analytica-phi.vercel.app" }');
     expect(all[5].code).toContain("analytica login\n"); // default address: no --url
