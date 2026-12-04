@@ -38,7 +38,9 @@ export function StatTile({
         </span>
       </span>
       <span className="flex flex-wrap items-baseline gap-x-2">
-        <span className="whitespace-nowrap text-base font-bold tracking-tight text-white md:text-lg">{value}</span>
+        <span className="whitespace-nowrap bg-gradient-to-b from-white via-blue-100 to-emerald-300 bg-clip-text text-3xl font-bold tracking-tight text-transparent md:text-4xl">
+          {value}
+        </span>
         {compare && compare !== "loading" && compare.badge && <span data-testid="stat-change">{compare.badge}</span>}
       </span>
       {compare === "loading" && <span aria-hidden className="mt-1 block h-5 w-16 animate-pulse rounded bg-navy-800/60" />}
@@ -52,8 +54,11 @@ export function StatTile({
   );
 
   return (
-    <Panel>
-      <CardHeader className="p-4">
+    <Panel className="relative overflow-hidden">
+      {/* Spotlight glow in the corner and a lit top edge, for a glass look. */}
+      <span aria-hidden className="pointer-events-none absolute -left-8 -top-8 h-32 w-32 rounded-full bg-blue-300/40 blur-2xl" />
+      <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-300/80 to-transparent" />
+      <CardHeader className="relative p-4">
         <CardTitle className="text-base text-neutral-300 md:text-lg">
           {onSelect ? (
             <button
