@@ -119,14 +119,21 @@ export default function Home() {
           </SectionIntro>
         </BlurFade>
         <ul className="mx-auto mt-16 grid max-w-7xl grid-cols-1 gap-6 lg:grid-cols-3 xl:gap-8">
-          {FEATURES.map(({ icon: Icon, tint, wide, title, text }, i) => (
+          {FEATURES.map(({ icon: Icon, tint, wide, visual: Visual, title, text }, i) => (
             <BlurFade key={title} delay={0.8 + i * 0.1} className={`h-full ${wide ? "lg:col-span-2" : ""}`}>
-              <li className={`flex h-full flex-col gap-4 rounded-2xl border bg-gradient-to-br to-black p-8 backdrop-blur-xl transition-all duration-300 ${tint.card}`}>
-                <span className={`w-fit rounded-xl p-3 ${tint.icon}`}>
-                  <Icon className="h-6 w-6" />
-                </span>
-                <h3 className="text-xl font-semibold text-white">{title}</h3>
-                <p className="font-light text-gray-300">{text}</p>
+              <li
+                className={`flex h-full flex-col gap-8 rounded-2xl border bg-gradient-to-br to-black p-8 backdrop-blur-xl transition-all duration-300 ${tint.card} ${wide ? "lg:grid lg:grid-cols-2 lg:items-center" : ""}`}
+              >
+                <div className="flex flex-col gap-4">
+                  <span className={`w-fit rounded-xl p-3 ${tint.icon}`}>
+                    <Icon className="h-6 w-6" />
+                  </span>
+                  <h3 className="text-xl font-semibold text-white">{title}</h3>
+                  <p className="font-light text-gray-300">{text}</p>
+                </div>
+                <div className={wide ? "" : "mt-auto"}>
+                  <Visual />
+                </div>
               </li>
             </BlurFade>
           ))}

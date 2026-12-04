@@ -3,6 +3,7 @@
 import { Activity, BellRing, Gauge, Gift, Layers, Radar, Sparkles, Zap } from "lucide-react";
 import type { CodeSample } from "@/components/landing/code-tabs";
 import type { PreviewMessage } from "@/components/landing/discord-preview";
+import { AudienceCountries, EventAlerts, LighthouseRings, TrafficBars } from "@/components/landing/feature-visuals";
 
 const SITE = "https://analytica-phi.vercel.app";
 
@@ -26,6 +27,7 @@ export const FEATURES = [
     icon: Radar,
     tint: TINTS.blue,
     wide: false,
+    visual: TrafficBars,
     title: "Traffic you can read at a glance",
     text: "Visits, page views, top pages and where people come from, charted by hour or by day.",
   },
@@ -33,6 +35,7 @@ export const FEATURES = [
     icon: Layers,
     tint: TINTS.emerald,
     wide: true,
+    visual: AudienceCountries,
     title: "Know your audience",
     text: "See visitors' countries and cities, operating systems, devices and browsers, without storing anything personal about them.",
   },
@@ -40,6 +43,7 @@ export const FEATURES = [
     icon: Sparkles,
     tint: TINTS.purple,
     wide: true,
+    visual: EventAlerts,
     title: "Custom events with Discord alerts",
     text: "Send sign-ups, payments or errors from any backend with one HTTP request, and get a Discord DM the moment they happen.",
   },
@@ -47,6 +51,7 @@ export const FEATURES = [
     icon: Gauge,
     tint: TINTS.amber,
     wide: false,
+    visual: LighthouseRings,
     title: "Lighthouse scores built in",
     text: "Run Google PageSpeed from the dashboard and get plain-language advice on what to fix first.",
   },
