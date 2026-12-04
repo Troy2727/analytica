@@ -89,8 +89,24 @@ const config: Config = {
         "row-in": "row-in 0.16s cubic-bezier(0.16, 1, 0.3, 1) both",
         "new-tag-settle": "new-tag-settle 2s ease-out forwards",
         "dot-ring": "dot-ring 1.2s ease-out forwards",
+        // Hero scene
+        float: "float 5s ease-in-out infinite",
+        "bar-rise": "bar-rise 1.5s cubic-bezier(0.16, 1, 0.3, 1) both",
+        "line-draw": "line-draw 2.5s ease-out both",
       },
       keyframes: {
+        float: {
+          "0%, 100%": { transform: "translateY(-8px)" },
+          "50%": { transform: "translateY(8px)" },
+        },
+        "bar-rise": {
+          from: { transform: "scaleY(0)" },
+          to: { transform: "scaleY(1)" },
+        },
+        "line-draw": {
+          from: { strokeDashoffset: "1" },
+          to: { strokeDashoffset: "0" },
+        },
         "aurora-1": {
           "0%, 100%": { transform: "translate(0, 0) scale(1)" },
           "50%": { transform: "translate(8%, 6%) scale(1.1)" },
