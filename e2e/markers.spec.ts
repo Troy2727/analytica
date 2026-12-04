@@ -122,7 +122,7 @@ function seedMarkers(): Marker[] {
   ];
 }
 
-/** Scripted page views, no visits, and markers; inserts and deletes are answered here, nothing reaches the database. */
+/** Scripted page views, no visits, no imported history, and markers; inserts and deletes are answered here, nothing reaches the database. */
 async function scriptRows(page: Page, markers: Marker[], views = seedViews()) {
   const writes: { method: string; body: unknown; url: string }[] = [];
   await page.route("**/rest/v1/page_views*", (route: Route) =>
@@ -132,6 +132,9 @@ async function scriptRows(page: Page, markers: Marker[], views = seedViews()) {
   );
   await page.route("**/rest/v1/visits*", (route: Route) =>
     route.request().method() === "GET" ? route.fulfill({ status: 200, contentType: "application/json", body: "[]" }) : route.fallback()
+  );
+  await page.route("**/rest/v1/rpc/imported_summary*", (route: Route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "null" })
   );
   await page.route("**/rest/v1/markers*", async (route: Route) => {
     const req = route.request();

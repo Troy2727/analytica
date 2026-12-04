@@ -51,8 +51,10 @@ export function MarkerPinShape({
       aria-label={pinLabel(pin)}
       data-testid="marker-pin"
       className="cursor-pointer outline-none [&:focus-visible>circle:nth-child(2)]:stroke-white"
-      onMouseEnter={(e) => onOpen(pin, e.currentTarget, false)}
-      onMouseLeave={onLeave}
+      // Hover only for a mouse: on a tap, opening here redraws the chart between
+      // mousedown and mouseup, the browser then drops the click, and the card never pins.
+      onPointerEnter={(e) => e.pointerType === "mouse" && onOpen(pin, e.currentTarget, false)}
+      onPointerLeave={(e) => e.pointerType === "mouse" && onLeave()}
       onClick={(e) => onOpen(pin, e.currentTarget, true)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
