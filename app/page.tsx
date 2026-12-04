@@ -6,6 +6,7 @@ import { ALERTS, EVENT_SAMPLES, FAQ, FEATURES, HIGHLIGHTS, SETUP_SAMPLES } from 
 import DiscordPreview from "@/components/landing/discord-preview";
 import GlowButton from "@/components/landing/glow-button";
 import HeroScene from "@/components/landing/hero-scene";
+import LiveActivity from "@/components/landing/live-activity";
 import SignalLine from "@/components/landing/signal-line";
 import WorksWith from "@/components/landing/works-with";
 import WorldGlow from "@/components/landing/world-glow";
@@ -175,6 +176,7 @@ export default function Home() {
           </SectionIntro>
         </BlurFade>
         <BlurFade delay={1.2} className="relative">
+          <LiveActivity />
           <div className="mx-auto max-w-[1200px] rounded-2xl border border-blue-400/20 bg-gradient-to-br from-blue-900/20 to-black p-4 shadow-2xl shadow-blue-950/50 backdrop-blur-xl lg:p-6">
             <DiscordPreview messages={ALERTS} />
           </div>

@@ -1,4 +1,4 @@
-import { Activity, BellRing, Bug, Globe, HeartPulse } from "lucide-react";
+import { Globe } from "lucide-react";
 
 const FLOOR = "min(92vw, 760px)";
 const BAR_COUNT = 48;
@@ -22,26 +22,10 @@ const RINGS = [
 
 const MINI_BARS = [40, 60, 30, 80, 100, 50, 45];
 
-const card =
-  "absolute z-20 hidden w-52 rounded-xl border border-white/10 bg-slate-950/60 p-3 shadow-xl shadow-black/50 backdrop-blur-md sm:block motion-safe:animate-float";
-const pill =
-  "absolute z-20 hidden items-center gap-2 rounded-full border border-white/10 bg-black/50 px-4 py-2 shadow-lg backdrop-blur-md lg:flex motion-safe:animate-float";
-
-function FeatureCard({ icon: Icon, title, text, tint }: { icon: typeof Activity; title: string; text: string; tint: string }) {
-  return (
-    <div className="flex items-center gap-3">
-      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/20 bg-gradient-to-tr ${tint}`}>
-        <Icon className="h-4 w-4 text-white" />
-      </span>
-      <div>
-        <p className="text-sm font-semibold tracking-tight text-white">{title}</p>
-        <p className="text-xs text-slate-400">{text}</p>
-      </div>
-    </div>
-  );
-}
-
-/** Decorative 3D data floor with a globe at its centre, shown between the hero text and the dashboard screenshot. */
+/**
+ * Decorative 3D data floor with a globe at its centre, shown between the hero text and the dashboard screenshot.
+ * The ring of bars turns slowly and each bar keeps rising and falling like live traffic.
+ */
 export default function HeroScene() {
   return (
     <div
@@ -61,7 +45,7 @@ export default function HeroScene() {
           <div key={size} className={`absolute rounded-full ${className}`} style={{ width: `${size}%`, height: `${size}%` }} />
         ))}
 
-        <div className="absolute inset-0 [transform-style:preserve-3d]">
+        <div className="absolute inset-0 [transform-style:preserve-3d] motion-safe:animate-[spin_60s_linear_infinite]">
           {BARS.map(({ angle, height }, i) => (
             <div
               key={angle}
@@ -73,10 +57,11 @@ export default function HeroScene() {
               }}
             >
               <div
-                className={`h-full w-full origin-bottom rounded-t-sm opacity-90 motion-safe:animate-bar-rise ${
+                className={`h-full w-full origin-bottom rounded-t-sm opacity-90 motion-safe:animate-bar-live ${
                   angle < 180 ? "bg-blue-400 shadow-[0_0_10px_rgba(96,165,250,0.6)]" : "bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.6)]"
                 }`}
-                style={{ animationDelay: `${300 + i * 20}ms` }}
+                // Rise once in turn, then pulse at slightly different speeds so the ring never moves in lockstep
+                style={{ animationDelay: `${300 + i * 20}ms, ${1800 + i * 20}ms`, animationDuration: `1.5s, ${1.4 + ((i * 7) % 10) / 10}s` }}
               />
             </div>
           ))}
@@ -89,26 +74,15 @@ export default function HeroScene() {
         <Globe className="absolute h-[90%] w-[90%] text-cyan-300/20" strokeWidth={1} />
         <div className="relative flex h-12 w-20 items-end gap-[3px] pb-2">
           {MINI_BARS.map((h, i) => (
-            <div key={i} className="w-full rounded-t-sm bg-gradient-to-t from-blue-400 to-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]" style={{ height: `${h}%` }} />
+            <div
+              key={i}
+              className="w-full origin-bottom rounded-t-sm bg-gradient-to-t from-blue-400 to-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)] motion-safe:animate-bar-pulse"
+              style={{ height: `${h}%`, animationDelay: `${-i * 0.3}s` }}
+            />
           ))}
         </div>
       </div>
 
-      {/* Real Analytica features, no made-up numbers. Phones show the floor only; the side pills need a wide screen. */}
-      <div className={`${card} left-[4%] top-[8%] md:left-[14%]`}>
-        <FeatureCard icon={Activity} title="Live visitors" text="Page views as they happen" tint="from-blue-500 to-cyan-400" />
-      </div>
-      <div className={`${card} right-[4%] top-[14%] md:right-[14%]`} style={{ animationDelay: "-1.5s" }}>
-        <FeatureCard icon={BellRing} title="Discord alerts" text="Events the moment they fire" tint="from-emerald-500 to-teal-400" />
-      </div>
-      <div className={`${pill} bottom-[30%] left-[2%] xl:left-[6%]`} style={{ animationDelay: "-2s" }}>
-        <HeartPulse className="h-4 w-4 text-emerald-400" />
-        <span className="text-xs font-semibold tracking-tight text-slate-200">Uptime checks</span>
-      </div>
-      <div className={`${pill} bottom-[36%] right-[2%] xl:right-[6%]`} style={{ animationDelay: "-0.5s" }}>
-        <Bug className="h-4 w-4 text-blue-400" />
-        <span className="text-xs font-semibold tracking-tight text-slate-200">Error tracking</span>
-      </div>
     </div>
   );
 }
