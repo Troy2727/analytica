@@ -81,7 +81,7 @@ export default function Header() {
         </div>
 
         {onLanding && menuOpen && (
-          <div className="absolute inset-x-0 top-full mt-2 flex flex-col gap-1 rounded-2xl border border-white/10 bg-slate-950/90 p-2 shadow-xl shadow-black/40 backdrop-blur-xl md:hidden">
+          <div className="absolute inset-x-0 top-full mt-2 flex flex-col gap-1 rounded-2xl border border-white/10 bg-slate-950 p-2 shadow-xl shadow-black/40 md:hidden">
             {SECTIONS.map(({ href, label }) => (
               <Link
                 key={label}
