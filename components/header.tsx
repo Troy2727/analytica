@@ -27,7 +27,7 @@ export default function Header() {
     <header className="sticky top-0 z-50 px-4 pt-4 sm:px-6">
       <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 shadow-lg shadow-black/20 ring-1 ring-white/5 backdrop-blur-xl sm:px-6">
         <Link href="/" className="flex items-center gap-4">
-          <Image src="/logo-mark-v3.png" alt="Analytica logo" width={32} height={32} />
+          <Image src="/logo.svg" alt="Analytica logo" width={32} height={32} />
           <GradientText className="font-display text-xl font-semibold tracking-tight md:text-2xl">Analytica</GradientText>
         </Link>
         {onLanding && (

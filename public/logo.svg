@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Analytica">
+  <defs>
+    <linearGradient id="analytica-edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#93c5fd"/>
+      <stop offset="0.3" stop-color="#3b82f6"/>
+      <stop offset="0.7" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#10b981"/>
+    </linearGradient>
+    <linearGradient id="analytica-mark" x1="60" y1="50" x2="150" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#60a5fa"/>
+      <stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="188" height="188" rx="45" fill="#0b1426" stroke="url(#analytica-edge)" stroke-width="6"/>
+  <path d="M50 146 L99 56 L147 146" fill="none" stroke="url(#analytica-mark)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="99" cy="120" r="11.5" fill="url(#analytica-mark)"/>
+</svg>
