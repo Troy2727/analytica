@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     images: [{ url: "/og.png", width: 1200, height: 630, alt: "Analytica dashboard" }],
   },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, creator: "@AlexMieses27", images: ["/og.png"] },
-  icons: { icon: "/favicon.ico" },
+  icons: { icon: { url: "/logo.svg", type: "image/svg+xml" } },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

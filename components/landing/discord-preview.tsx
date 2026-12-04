@@ -17,7 +17,7 @@ export interface PreviewMessage {
 function BotMessage({ message }: { message: PreviewMessage }) {
   return (
     <article className="flex w-full items-start gap-3">
-      <Image src="/logo-mark-v3.png" alt="" width={40} height={40} className="size-8 rounded-full object-cover lg:size-10" />
+      <Image src="/logo.svg" alt="" width={40} height={40} className="size-8 rounded-full object-cover lg:size-10" />
       <div className="w-full max-w-xl">
         <header className="flex items-center gap-1.5 text-white">
           <span className="text-sm lg:text-base lg:font-semibold">Analytica</span>
@@ -83,7 +83,7 @@ export default function DiscordPreview({ messages }: { messages: PreviewMessage[
               className={`flex items-center gap-3 rounded px-2 py-1.5 ${i === 0 ? "bg-blue-500/15 text-white" : "text-gray-600"}`}
             >
               {i === 0 ? (
-                <Image src="/logo-mark-v3.png" alt="" width={24} height={24} className="rounded-full lg:size-8" />
+                <Image src="/logo.svg" alt="" width={24} height={24} className="rounded-full lg:size-8" />
               ) : (
                 <span className="size-6 rounded-full bg-blue-500/10 lg:size-8" />
               )}
@@ -106,7 +106,7 @@ export default function DiscordPreview({ messages }: { messages: PreviewMessage[
             <Menu className="size-5 text-[#b9bbbe] hover:text-white" />
           </button>
           <span className="relative">
-            <Image src="/logo-mark-v3.png" alt="" width={32} height={32} className="rounded-full lg:size-10" />
+            <Image src="/logo.svg" alt="" width={32} height={32} className="rounded-full lg:size-10" />
             <span className="absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-slate-950 bg-green-500 lg:size-3" />
           </span>
           <span className="text-sm lg:text-base lg:font-semibold">Analytica</span>
