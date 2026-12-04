@@ -93,6 +93,7 @@ const config: Config = {
         float: "float 5s ease-in-out infinite",
         "bar-rise": "bar-rise 1.5s cubic-bezier(0.16, 1, 0.3, 1) both",
         "line-draw": "line-draw 2.5s ease-out both",
+        shimmer: "shimmer 4s ease-in-out infinite",
       },
       keyframes: {
         float: {
@@ -106,6 +107,10 @@ const config: Config = {
         "line-draw": {
           from: { strokeDashoffset: "1" },
           to: { strokeDashoffset: "0" },
+        },
+        shimmer: {
+          "0%, 20%": { backgroundPosition: "100% 0" },
+          "80%, 100%": { backgroundPosition: "0% 0" },
         },
         "aurora-1": {
           "0%, 100%": { transform: "translate(0, 0) scale(1)" },
