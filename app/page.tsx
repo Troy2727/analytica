@@ -4,18 +4,26 @@ import Link from "next/link";
 import CodeTabs from "@/components/landing/code-tabs";
 import { ALERTS, EVENT_SAMPLES, FAQ, FEATURES, HIGHLIGHTS, SETUP_SAMPLES } from "@/components/landing/content";
 import DiscordPreview from "@/components/landing/discord-preview";
+import GlowButton from "@/components/landing/glow-button";
 import HeroScene from "@/components/landing/hero-scene";
 import SignalLine from "@/components/landing/signal-line";
+import WorksWith from "@/components/landing/works-with";
 import WorldGlow from "@/components/landing/world-glow";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { BlurFade } from "@/components/ui/blur-fade";
 import Safari from "@/components/ui/safari";
 
-const ctaButton =
-  "inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-400 to-emerald-400 px-8 py-4 font-medium text-white shadow-lg shadow-blue-900/30 transition hover:-translate-y-0.5";
-
 function Accent({ children }: { children: React.ReactNode }) {
   return <span className="bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent">{children}</span>;
+}
+
+/** The brand gradient with a band of light sweeping across it. */
+function Shimmer({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="bg-[linear-gradient(110deg,#60a5fa_20%,#34d399_40%,#e0f2fe_50%,#60a5fa_60%,#34d399_80%)] bg-[length:250%_100%] bg-clip-text text-transparent motion-safe:animate-shimmer">
+      {children}
+    </span>
+  );
 }
 
 /** Centered section heading with a short intro paragraph. */
@@ -42,7 +50,7 @@ function Hero() {
           <BlurFade delay={0.2}>
             <h1 className="mt-8 font-display text-4xl font-light tracking-tight text-white sm:text-5xl lg:text-6xl xl:text-7xl">
               Every visit.
-              <br className="hidden sm:block" /> Every event. <Accent>Live.</Accent>
+              <br className="hidden sm:block" /> Every event. <Shimmer>Live.</Shimmer>
             </h1>
           </BlurFade>
           <BlurFade delay={0.3}>
@@ -53,10 +61,10 @@ function Hero() {
           </BlurFade>
           <BlurFade delay={0.4}>
             <div className="mt-10 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-              <Link href="/dashboard" className={ctaButton}>
+              <GlowButton href="/dashboard">
                 Get Started
                 <ChevronRight className="h-5 w-5" />
-              </Link>
+              </GlowButton>
               <Link
                 href="https://github.com/Troy2727/analytica#readme"
                 className="inline-flex items-center rounded-xl border border-white/15 bg-white/5 px-8 py-4 font-medium text-gray-100 transition hover:border-white/20 hover:bg-white/10"
@@ -105,7 +113,7 @@ function Hero() {
             />
           </Safari>
         </div>
-        <div className="pb-16" />
+        <WorksWith />
       </BlurFade>
     </section>
   );
@@ -116,7 +124,7 @@ export default function Home() {
     <main className="flex flex-col divide-y divide-white/10">
       <Hero />
 
-      <section className="px-4 py-14 sm:px-6 md:py-20 lg:px-8">
+      <section id="features" className="scroll-mt-24 px-4 py-14 sm:px-6 md:py-20 lg:px-8">
         <BlurFade delay={0.7}>
           <SectionIntro
             title={
@@ -150,7 +158,7 @@ export default function Home() {
         </ul>
       </section>
 
-      <section className="relative overflow-hidden px-4 py-14 md:px-8">
+      <section id="alerts" className="relative scroll-mt-24 overflow-hidden px-4 py-14 md:px-8">
         {/* Shown on both sides of the heading only, so it never runs behind the text */}
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-80 opacity-50 [mask-image:linear-gradient(to_bottom,black_55%,transparent),linear-gradient(to_right,transparent,black_8%,black_18%,transparent_32%,transparent_68%,black_82%,black_92%,transparent)] [mask-composite:intersect]">
           <SignalLine />
@@ -173,7 +181,7 @@ export default function Home() {
         </BlurFade>
       </section>
 
-      <section className="px-4 py-14 md:px-8">
+      <section id="setup" className="scroll-mt-24 px-4 py-14 md:px-8">
         <SectionIntro
           title={
             <>
@@ -205,14 +213,14 @@ export default function Home() {
           <p className="mx-auto max-w-2xl font-light text-gray-300 md:text-lg">
             Traffic, performance and the events that matter to your business, all in one place and free to use.
           </p>
-          <Link href="/dashboard" className={ctaButton}>
+          <GlowButton href="/dashboard">
             Start for FREE Forever
             <ChevronRight className="h-4 w-4" />
-          </Link>
+          </GlowButton>
         </div>
       </section>
 
-      <section className="px-8 py-16">
+      <section id="faq" className="scroll-mt-24 px-8 py-16">
         <div className="mx-auto max-w-3xl">
           <SectionIntro
             title={
