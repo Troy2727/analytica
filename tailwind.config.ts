@@ -92,6 +92,9 @@ const config: Config = {
         // Hero scene
         float: "float 5s ease-in-out infinite",
         "bar-rise": "bar-rise 1.5s cubic-bezier(0.16, 1, 0.3, 1) both",
+        // Rise once, then keep pulsing; per-bar delays and durations are set inline as two-value lists
+        "bar-live": "bar-rise 1.5s cubic-bezier(0.16, 1, 0.3, 1) both, bar-pulse 2s ease-in-out infinite alternate",
+        "bar-pulse": "bar-pulse 1.6s ease-in-out infinite alternate",
         "line-draw": "line-draw 2.5s ease-out both",
         shimmer: "shimmer 4s ease-in-out infinite",
         "stream-in": "stream-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both",
@@ -104,6 +107,10 @@ const config: Config = {
         "bar-rise": {
           from: { transform: "scaleY(0)" },
           to: { transform: "scaleY(1)" },
+        },
+        "bar-pulse": {
+          from: { transform: "scaleY(1)" },
+          to: { transform: "scaleY(0.55)" },
         },
         "line-draw": {
           from: { strokeDashoffset: "1" },

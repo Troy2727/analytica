@@ -22,12 +22,15 @@ const ROUTES: [number, number][] = [
   [0, 3], [1, 8], [2, 5], [3, 6], [4, 7], [6, 9], [0, 2], [3, 4],
 ];
 
-const MARKERS: Marker[] = CITIES.map((location) => ({ location, size: 0.06 }));
+/** City dots that swell and shrink, each on its own beat. */
+function markersAt(time: number): Marker[] {
+  return CITIES.map((location, i) => ({ location, size: 0.05 + 0.035 * (0.5 + 0.5 * Math.sin(time / 450 + i * 1.7)) }));
+}
 
 /** Arcs drawn as a moving segment, so data looks like it's travelling between cities. */
 function arcsAt(time: number): Arc[] {
   return ROUTES.map(([a, b], i) => {
-    const head = ((time / 2600 + i / ROUTES.length) % 1) * 1.4;
+    const head = ((time / 2000 + i / ROUTES.length) % 1) * 1.4;
     return { from: CITIES[a], to: CITIES[b], progress: [Math.max(0, head - 0.4), Math.min(1, head)] };
   });
 }
@@ -59,10 +62,10 @@ export default function WorldGlow() {
       baseColor: [0.15, 0.55, 0.8],
       markerColor: [0.2, 0.83, 0.6],
       glowColor: [0.05, 0.12, 0.3],
-      markers: MARKERS,
+      markers: markersAt(0),
       arcs: reducedMotion ? arcsAt(0).map((arc) => ({ ...arc, progress: 1 })) : arcsAt(0),
-      arcColor: [0.38, 0.65, 0.98],
-      arcWidth: 0.5,
+      arcColor: [0.5, 0.78, 1],
+      arcWidth: 1.2,
       arcHeight: 0.25,
     });
 
@@ -71,7 +74,7 @@ export default function WorldGlow() {
     // Animate only while the section is on screen
     let frame = 0;
     const tick = (time: number) => {
-      globe.update({ arcs: arcsAt(time) });
+      globe.update({ arcs: arcsAt(time), markers: markersAt(time) });
       frame = requestAnimationFrame(tick);
     };
     const observer = new IntersectionObserver(([entry]) => {
