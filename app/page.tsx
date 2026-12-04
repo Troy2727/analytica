@@ -4,6 +4,9 @@ import Link from "next/link";
 import CodeTabs from "@/components/landing/code-tabs";
 import { ALERTS, EVENT_SAMPLES, FAQ, FEATURES, HIGHLIGHTS, SETUP_SAMPLES } from "@/components/landing/content";
 import DiscordPreview from "@/components/landing/discord-preview";
+import HeroScene from "@/components/landing/hero-scene";
+import SignalLine from "@/components/landing/signal-line";
+import WorldGlow from "@/components/landing/world-glow";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { BlurFade } from "@/components/ui/blur-fade";
 import Safari from "@/components/ui/safari";
@@ -67,22 +70,29 @@ function Hero() {
         <BlurFade delay={0.35} className="lg:col-span-2">
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6">
             {HIGHLIGHTS.map(({ icon: Icon, tint, tag, value, label }) => (
-              <li key={tag} className={`rounded-2xl border bg-gradient-to-br to-black p-6 backdrop-blur-xl transition-all duration-300 ${tint.card}`}>
-                <div className="mb-4 flex items-center justify-between">
+              <li key={tag} className={`relative overflow-hidden rounded-2xl border bg-gradient-to-br to-black p-6 backdrop-blur-xl transition-all duration-300 ${tint.card}`}>
+                {/* Corner glow and lit top edge, matching the dashboard's stat cards */}
+                <span aria-hidden className="pointer-events-none absolute -left-10 -top-10 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(147,197,253,0.28),transparent_70%)]" />
+                <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-300/80 to-transparent" />
+                <div className="relative mb-4 flex items-center justify-between">
                   <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${tint.icon}`}>
                     <Icon className="h-5 w-5" />
                   </span>
                   <span className={`rounded-lg px-2.5 py-1 text-xs font-medium ${tint.tag}`}>{tag}</span>
                 </div>
-                <p className="mb-1 font-display text-2xl font-light text-white lg:text-3xl">{value}</p>
-                <p className={`text-sm ${tint.text}`}>{label}</p>
+                <p className="relative mb-1 bg-gradient-to-b from-white via-blue-100 to-emerald-300 bg-clip-text font-display text-3xl font-medium text-transparent lg:text-4xl">{value}</p>
+                <p className={`relative text-sm ${tint.text}`}>{label}</p>
               </li>
             ))}
           </ul>
         </BlurFade>
       </div>
 
-      <BlurFade delay={0.5} yOffset={20}>
+      <BlurFade delay={0.45}>
+        <HeroScene />
+      </BlurFade>
+
+      <BlurFade delay={0.5} yOffset={20} className="relative z-10 -mt-4 sm:-mt-8">
         <div className="mx-auto max-w-7xl overflow-hidden rounded-2xl border border-blue-400/20 pb-0 shadow-2xl shadow-blue-950/50">
           <Safari url="https://analytica-phi.vercel.app">
             <Image
@@ -140,7 +150,11 @@ export default function Home() {
         </ul>
       </section>
 
-      <section className="px-4 py-14 md:px-8">
+      <section className="relative overflow-hidden px-4 py-14 md:px-8">
+        {/* Shown on both sides of the heading only, so it never runs behind the text */}
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-80 opacity-50 [mask-image:linear-gradient(to_bottom,black_55%,transparent),linear-gradient(to_right,transparent,black_8%,black_18%,transparent_32%,transparent_68%,black_82%,black_92%,transparent)] [mask-composite:intersect]">
+          <SignalLine />
+        </div>
         <BlurFade delay={1}>
           <SectionIntro
             title={
@@ -152,7 +166,7 @@ export default function Home() {
             Send an event from your backend and Analytica Bot DMs you on Discord with the details, seconds later.
           </SectionIntro>
         </BlurFade>
-        <BlurFade delay={1.2}>
+        <BlurFade delay={1.2} className="relative">
           <div className="mx-auto max-w-[1200px] rounded-2xl border border-blue-400/20 bg-gradient-to-br from-blue-900/20 to-black p-4 shadow-2xl shadow-blue-950/50 backdrop-blur-xl lg:p-6">
             <DiscordPreview messages={ALERTS} />
           </div>
@@ -177,8 +191,13 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="px-4 py-28">
-        <div className="mx-auto max-w-4xl space-y-8 sm:text-center">
+      <section className="relative overflow-hidden px-4 py-28">
+        <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-70 [mask-image:radial-gradient(ellipse_at_center,black_35%,transparent_75%)]">
+          <div className="w-[160%] max-w-[1400px] shrink-0 sm:w-full">
+            <WorldGlow />
+          </div>
+        </div>
+        <div className="relative mx-auto max-w-4xl space-y-8 sm:text-center">
           <h2 className="font-display text-4xl font-light tracking-tight text-white sm:text-5xl md:text-6xl lg:leading-[1.15]">
             Analytics that work for <br />
             <Accent>you and your team</Accent>
