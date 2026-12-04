@@ -9,7 +9,9 @@ function Counter({ icon: Icon, label, total, lastDay }: { icon: LucideIcon; labe
   const tone = share > 0 ? "text-emerald-400" : "text-neutral-400";
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-2xl font-bold tracking-tight text-white">{total.toLocaleString()}</span>
+      <span className="bg-gradient-to-b from-white via-blue-100 to-emerald-300 bg-clip-text text-3xl font-bold tracking-tight text-transparent md:text-4xl">
+        {total.toLocaleString()}
+      </span>
       <span className="flex items-center text-xs font-medium text-neutral-400">
         <Icon className="mr-1 h-3 w-3" />
         {label}
@@ -28,6 +30,9 @@ export function WebsiteCard({ site }: { site: WebsiteSummary }) {
     <Link href={`/site/${site.name}`} className="block">
       <Card className="group relative overflow-hidden border border-blue-400/20 bg-gradient-to-br from-blue-900/20 to-black px-4 pb-2 ring-blue-400/40 transition-all duration-300 hover:ring">
         <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-primary/5 to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
+        {/* Spotlight glow in the corner and a lit top edge, matching the stat tiles. */}
+        <span aria-hidden className="pointer-events-none absolute -left-8 -top-8 h-32 w-32 rounded-full bg-blue-300/40 blur-2xl" />
+        <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-300/80 to-transparent" />
         <CardHeader className="relative flex flex-row items-center justify-between">
           <CardTitle className="bg-gradient-to-r from-neutral-50 to-neutral-400 bg-clip-text text-base font-medium text-transparent">
             {site.name}
