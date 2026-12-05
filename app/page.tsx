@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Github } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import CodeTabs from "@/components/landing/code-tabs";
@@ -73,6 +73,16 @@ function Hero() {
                 View Documentation
               </Link>
             </div>
+          </BlurFade>
+          <BlurFade delay={0.5}>
+            <Link
+              href="https://github.com/Troy2727/analytica"
+              className="mt-6 inline-flex items-center gap-2 text-sm text-gray-400 transition hover:text-gray-200"
+            >
+              <Github className="h-4 w-4" />
+              Every line of code is public on GitHub
+              <ChevronRight className="h-4 w-4" />
+            </Link>
           </BlurFade>
         </div>
 
