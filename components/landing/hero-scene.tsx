@@ -1,4 +1,4 @@
-import { Bug, Globe, HeartPulse } from "lucide-react";
+import { Activity, BellRing, Bug, Globe, HeartPulse } from "lucide-react";
 
 const FLOOR = "min(92vw, 760px)";
 const BAR_COUNT = 48;
@@ -22,9 +22,25 @@ const RINGS = [
 
 const MINI_BARS = [40, 60, 30, 80, 100, 50, 45];
 
-/** Floating label shell: small chips on phones, larger pills on wider screens. */
+/** Floating label shells. Phones get small chips in the scene's corners; wider screens get the full cards and pills. */
+const card =
+  "absolute z-20 rounded-xl border border-white/10 bg-slate-950/60 p-2 shadow-xl shadow-black/50 backdrop-blur-md motion-safe:animate-float sm:w-52 sm:p-3";
 const pill =
   "absolute z-20 flex items-center gap-1.5 rounded-full border border-white/10 bg-black/50 px-3 py-1.5 shadow-lg backdrop-blur-md motion-safe:animate-float sm:gap-2 sm:px-4 sm:py-2";
+
+function FeatureCard({ icon: Icon, title, text, tint }: { icon: typeof Activity; title: string; text: string; tint: string }) {
+  return (
+    <div className="flex items-center gap-2 sm:gap-3">
+      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-white/20 bg-gradient-to-tr sm:h-9 sm:w-9 ${tint}`}>
+        <Icon className="h-3 w-3 text-white sm:h-4 sm:w-4" />
+      </span>
+      <div>
+        <p className="text-xs font-semibold tracking-tight text-white sm:text-sm">{title}</p>
+        <p className="hidden text-xs text-slate-400 sm:block">{text}</p>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Decorative 3D data floor with a globe at its centre, shown between the hero text and the dashboard screenshot.
@@ -88,6 +104,12 @@ export default function HeroScene() {
       </div>
 
       {/* Real Analytica features, no made-up numbers. Corners on phones and tablets; beside the floor on wide screens. */}
+      <div className={`${card} left-[3%] top-[3%] sm:left-[4%] sm:top-[8%] md:left-[14%]`}>
+        <FeatureCard icon={Activity} title="Live visitors" text="Page views as they happen" tint="from-blue-500 to-cyan-400" />
+      </div>
+      <div className={`${card} right-[3%] top-[3%] sm:right-[4%] sm:top-[14%] md:right-[14%]`} style={{ animationDelay: "-1.5s" }}>
+        <FeatureCard icon={BellRing} title="Discord alerts" text="Events the moment they fire" tint="from-emerald-500 to-teal-400" />
+      </div>
       <div className={`${pill} bottom-[16%] left-[3%] sm:bottom-[8%] lg:bottom-[30%] lg:left-[2%] xl:left-[6%]`} style={{ animationDelay: "-2s" }}>
         <HeartPulse className="h-3.5 w-3.5 text-emerald-400 sm:h-4 sm:w-4" />
         <span className="text-xs font-semibold tracking-tight text-slate-200">Uptime checks</span>
