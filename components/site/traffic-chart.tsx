@@ -9,6 +9,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ChangeBadge } from "@/components/site/change-badge";
 import { MarkerCard, MarkerPinShape, type OpenPin, pinColor } from "@/components/site/chart-markers";
 import { Panel } from "@/components/site/panel";
+import { Skeleton } from "@/components/site/skeleton";
 import { Switch } from "@/components/site/switch";
 import useElementSize from "@/hooks/useElementSize";
 import { METRICS, type Metric } from "@/lib/analytics";
@@ -27,6 +28,7 @@ import { addImportedDays, type ImportedDay } from "@/lib/imported";
 import { crowdPins, type MarkerPin, pinsOf, type SharedMarker } from "@/lib/markers";
 import type { PeriodData } from "@/lib/queries";
 import { isHourly, withinTimeframe } from "@/lib/timeframe";
+import { cn } from "@/lib/utils";
 import type { PageView, Visit } from "@/types";
 
 // Tab order; the first two keep their original colors.
@@ -74,6 +76,7 @@ export default function TrafficChart({
   markers = [],
   highlightAt = null,
   domain,
+  loading = false,
 }: {
   pageViews: PageView[];
   visits: Visit[];
@@ -89,6 +92,8 @@ export default function TrafficChart({
   highlightAt?: string | null;
   /** Remembers the Markers switch per site. */
   domain?: string;
+  /** The period is changing: a placeholder covers the plot and the Markers switch is hidden. */
+  loading?: boolean;
 }) {
   const hourly = isHourly(timeframe);
   const fillId = `fill-${useId().replace(/:/g, "")}`;
@@ -177,7 +182,7 @@ export default function TrafficChart({
         <CardTitle className="flex items-center justify-between gap-3 text-base text-neutral-300 md:text-lg lg:text-xl">
           Analytics Graph
           <span className="flex items-center gap-4">
-            {pins.length > 0 && (
+            {pins.length > 0 && !loading && (
               <span className="flex items-center gap-2 text-xs font-normal text-neutral-400 md:text-sm">
                 Markers
                 <Switch checked={showMarkers} disabled={false} label="Show markers" onChange={toggleMarkers} />
@@ -189,12 +194,13 @@ export default function TrafficChart({
       </CardHeader>
       <CardContent ref={containerRef} className="relative -ml-12 -mr-2 flex pb-0">
         {openPin && <MarkerCard open={openPin} bounds={bounds} onClose={closeCard} onHover={(inside) => (inside ? cancelClose() : closeSoon())} />}
-        {noSessionData && (
+        {loading && <Skeleton className="absolute bottom-6 left-[72px] right-8 top-0 rounded-md" />}
+        {noSessionData && !loading && (
           <p className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center pl-12 text-sm text-neutral-400">
             No session data yet for this range
           </p>
         )}
-        <ChartContainer config={SERIES} className="max-h-[500px] min-h-[200px] w-full">
+        <ChartContainer config={SERIES} className={cn("max-h-[500px] min-h-[200px] w-full", loading && "invisible")}>
           <AreaChart accessibilityLayer data={chartData} margin={{ left: 12, right: 12, top: 4 }}>
             <defs>
               <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">

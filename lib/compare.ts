@@ -24,3 +24,14 @@ export function formatChange(change: number, kind: ChangeKind): string {
   if (kind === "points") return `${size} pp`;
   return size >= 1000 ? "999%+" : `${size}%`;
 }
+
+/** Above this many page views plus visits, the previous period loads only when Compare is on. */
+export const AUTO_PREVIOUS_MAX_ROWS = 30_000;
+
+/** Whether the previous period loads by itself (for the change badges): small enough, or Compare is on. */
+export const autoLoadsPrevious = (rows: number, compareOn: boolean) => compareOn || rows <= AUTO_PREVIOUS_MAX_ROWS;
+
+/** Whether a previous period has anything to compare with: rows, or imported days. */
+export const hasPreviousData = (
+  previous: { pageViews: unknown[]; visits: unknown[]; imported?: { daily: unknown[] } | null } | null
+) => Boolean(previous && (previous.pageViews.length || previous.visits.length || previous.imported?.daily.length));

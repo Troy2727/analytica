@@ -3,7 +3,7 @@
 import { ArrowUpRightIcon, ChevronRight, RefreshCcw } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Loading from "@/components/loading";
 import AudienceTab from "@/components/site/audience-tab";
 import CommandMenu from "@/components/site/command-menu";
@@ -14,11 +14,14 @@ import ExpectedTrafficPanel from "@/components/site/expected-traffic-panel";
 import GeneralTab from "@/components/site/general-tab";
 import GoalsTab from "@/components/site/goals-tab";
 import HealthTab from "@/components/site/health-tab";
+import { Panel } from "@/components/site/panel";
 import PerformanceTab from "@/components/site/performance-tab";
 import SessionsTab from "@/components/site/sessions-tab";
 import SettingsTab from "@/components/site/settings-tab";
+import { TabLoading } from "@/components/site/skeleton";
 import WaitingForData from "@/components/site/waiting-for-data";
 import { Button } from "@/components/ui/button";
+import { CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import useComparison from "@/hooks/useComparison";
@@ -27,6 +30,7 @@ import { hasImported } from "@/lib/imported";
 import { getSiteData, type SiteData } from "@/lib/queries";
 import { supabase } from "@/lib/supabase";
 import { TIMEFRAMES, withinTimeframe } from "@/lib/timeframe";
+import { cn } from "@/lib/utils";
 
 const TABS = [
   { value: "general", label: "General" },
@@ -39,6 +43,11 @@ const TABS = [
   { value: "custom-events", label: "Events" },
   { value: "settings", label: "Settings" },
 ];
+
+// Loads faster than this never show placeholders, so they don't flicker.
+const PLACEHOLDER_DELAY_MS = 150;
+
+const rangeLabel = (range: string) => TIMEFRAMES.find((t) => t.value === range)?.label ?? range;
 
 const glassControl = "border-navy-800 bg-navy-900/20 text-neutral-100 backdrop-blur-sm hover:bg-navy-900/80";
 
@@ -57,6 +66,15 @@ export default function SitePage() {
   // Back from Google's consent screen (/api/imports/google/callback): open Settings, where the import continues.
   const [importReturn, setImportReturn] = useState<string | null>(null);
   const comparison = useComparison(domain, timeframe, data?.asOf);
+  const prefetchPrevious = comparison.prefetch;
+  // The period being loaded; "refresh" reloads the period on screen.
+  const [loading, setLoading] = useState<{ range: string; kind: "period" | "refresh" } | null>(null);
+  // Placeholders over the period's numbers, shown once a period change takes a moment.
+  const [placeholders, setPlaceholders] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const timeframeRef = useRef(timeframe);
+  const requestRef = useRef(0);
+  const placeholderTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [sessionId, setSessionId] = useState<string | null>(null);
 
   // The open session lives in the URL (?session=<id>), so a visit can be linked
@@ -100,19 +118,42 @@ export default function SitePage() {
       });
   }, [user, domain, router]);
 
+  // The page stays on screen while a period loads; only the latest request is applied.
   const load = useCallback(
     async (range: string) => {
-      setData(null);
+      const request = ++requestRef.current;
+      const kind = range === timeframeRef.current ? "refresh" : "period";
+      const asOf = Date.now();
+      setLoading({ range, kind });
+      setLoadError(null);
+      clearTimeout(placeholderTimer.current);
+      if (kind === "period") placeholderTimer.current = setTimeout(() => setPlaceholders(true), PLACEHOLDER_DELAY_MS);
+      else setPlaceholders(false);
+      prefetchPrevious(range, asOf);
       try {
-        setData(await getSiteData(domain, range));
+        const next = await getSiteData(domain, range, asOf);
+        if (request !== requestRef.current) return;
+        timeframeRef.current = range;
+        setData(next);
         setTimeframe(range);
       } catch (error) {
+        if (request !== requestRef.current) return;
         console.error("Loading site analytics failed:", error);
-        setData({ pageViews: [], visits: [], events: [], engagement: [], linkEvents: [], webVitals: [], jsErrors: [], imported: null, markers: [], asOf: Date.now() });
+        // The first load has nothing to keep: show it empty, as before.
+        setData((shown) => shown ?? { pageViews: [], visits: [], events: [], engagement: [], linkEvents: [], webVitals: [], jsErrors: [], imported: null, markers: [], asOf });
+        setLoadError(range);
+      } finally {
+        if (request === requestRef.current) {
+          clearTimeout(placeholderTimer.current);
+          setPlaceholders(false);
+          setLoading(null);
+        }
       }
     },
-    [domain]
+    [domain, prefetchPrevious]
   );
+
+  useEffect(() => () => clearTimeout(placeholderTimer.current), []);
 
   useEffect(() => {
     if (owned) load("0");
@@ -165,7 +206,7 @@ export default function SitePage() {
                 onRefresh={() => load(timeframe)}
               />
             )}
-            <Select value={timeframe} onValueChange={load}>
+            <Select value={loading?.range ?? timeframe} onValueChange={load}>
               <SelectTrigger className={`w-[180px] ${glassControl}`}>
                 <SelectValue placeholder="Select timeframe" />
               </SelectTrigger>
@@ -177,12 +218,32 @@ export default function SitePage() {
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={() => load(timeframe)} variant="outline" size="icon" className={`${glassControl} hover:text-white`}>
-              <RefreshCcw className="h-4 w-4" />
+            <Button
+              onClick={() => load(timeframe)}
+              disabled={loading?.kind === "refresh"}
+              variant="outline"
+              size="icon"
+              className={`${glassControl} hover:text-white`}
+            >
+              <RefreshCcw className={cn("h-4 w-4", loading?.kind === "refresh" && "animate-spin motion-reduce:animate-none")} />
               <span className="sr-only">Refresh analytics</span>
             </Button>
           </div>
         </header>
+
+        <p role="status" className="sr-only">
+          {loading ? `Loading analytics for ${rangeLabel(loading.range)}` : ""}
+        </p>
+        {loadError && (
+          <Panel role="alert" className="mb-4">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-red-300">
+              Could not load analytics for {rangeLabel(loadError)}.
+              <Button variant="outline" size="sm" className={glassControl} onClick={() => load(loadError)}>
+                Retry
+              </Button>
+            </CardContent>
+          </Panel>
+        )}
 
         <Tabs value={tab} onValueChange={setTab} className="w-full">
           <div className="relative">
@@ -205,7 +266,7 @@ export default function SitePage() {
               <ChevronRight className="size-4 text-blue-300" />
             </span>
           </div>
-          <TabsContent value="general">
+          <TabsContent aria-busy={loading?.kind === "period" || undefined} value="general">
             <GeneralTab
               domain={domain}
               pageViews={data.pageViews}
@@ -214,34 +275,36 @@ export default function SitePage() {
               linkEvents={data.linkEvents}
               timeframe={timeframe}
               comparison={comparison}
+              asOf={data.asOf}
+              loading={placeholders}
               imported={data.imported}
               markers={data.markers}
               onMarkersChange={(markers) => setData({ ...data, markers })}
               belowChart={<ExpectedTrafficPanel domain={domain} />}
             />
           </TabsContent>
-          <TabsContent value="audience">
-            {websiteId && <AudienceTab domain={domain} websiteId={websiteId} timeframe={timeframe} asOf={data.asOf} />}
+          <TabsContent aria-busy={loading?.kind === "period" || undefined} value="audience">
+            {placeholders ? <TabLoading /> : websiteId && <AudienceTab domain={domain} websiteId={websiteId} timeframe={timeframe} asOf={data.asOf} />}
           </TabsContent>
-          <TabsContent value="sessions">
-            <SessionsTab rows={data} sessionId={sessionId} onOpen={openSession} />
+          <TabsContent aria-busy={loading?.kind === "period" || undefined} value="sessions">
+            {placeholders ? <TabLoading /> : <SessionsTab rows={data} sessionId={sessionId} onOpen={openSession} />}
           </TabsContent>
-          <TabsContent value="goals">
-            {websiteId && <GoalsTab websiteId={websiteId} domain={domain} pageViews={data.pageViews} />}
+          <TabsContent aria-busy={loading?.kind === "period" || undefined} value="goals">
+            {placeholders ? <TabLoading /> : websiteId && <GoalsTab websiteId={websiteId} domain={domain} pageViews={data.pageViews} />}
           </TabsContent>
-          <TabsContent value="performance">
-            <PerformanceTab domain={domain} webVitals={data.webVitals} />
+          <TabsContent aria-busy={loading?.kind === "period" || undefined} value="performance">
+            {placeholders ? <TabLoading /> : <PerformanceTab domain={domain} webVitals={data.webVitals} />}
           </TabsContent>
-          <TabsContent value="health">
+          <TabsContent aria-busy={loading?.kind === "period" || undefined} value="health">
             <HealthTab domain={domain} />
           </TabsContent>
-          <TabsContent value="errors">
-            <ErrorsTab errors={data.jsErrors} asOf={data.asOf} onOpenSession={openSession} />
+          <TabsContent aria-busy={loading?.kind === "period" || undefined} value="errors">
+            {placeholders ? <TabLoading /> : <ErrorsTab errors={data.jsErrors} asOf={data.asOf} onOpenSession={openSession} />}
           </TabsContent>
-          <TabsContent value="custom-events">
+          <TabsContent aria-busy={loading?.kind === "period" || undefined} value="custom-events">
             <EventsTab events={data.events} />
           </TabsContent>
-          <TabsContent value="settings">
+          <TabsContent aria-busy={loading?.kind === "period" || undefined} value="settings">
             <SettingsTab domain={domain} importReturn={importReturn} />
           </TabsContent>
         </Tabs>

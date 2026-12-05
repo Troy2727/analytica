@@ -1,6 +1,7 @@
 import { ListFilter, type LucideIcon } from "lucide-react";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/site/skeleton";
 import { Panel } from "@/components/site/panel";
 import { compactNumber } from "@/lib/format";
 
@@ -65,6 +66,7 @@ export function RankedList({
   header,
   empty,
   donut = false,
+  loading = false,
 }: {
   title: string;
   icon: LucideIcon;
@@ -76,6 +78,8 @@ export function RankedList({
   empty?: React.ReactNode;
   /** Adds a donut of each row's share above the list, for short lists like devices. */
   donut?: boolean;
+  /** The period is changing: placeholder rows cover the list. */
+  loading?: boolean;
 }) {
   const largest = Math.max(1, ...rows.map((row) => row.count));
   const detailHeaders = rows[0]?.details?.map((d) => d.label);
@@ -94,6 +98,14 @@ export function RankedList({
         </CardTitle>
       </CardHeader>
       <CardContent className="relative p-0 pt-2">
+        {loading && (
+          <span aria-hidden className="absolute inset-x-4 bottom-0 top-2 z-10 space-y-2 overflow-hidden">
+            {Array.from({ length: 6 }, (_, i) => (
+              <Skeleton key={i} className="h-8 rounded-md" />
+            ))}
+          </span>
+        )}
+        <div className={loading ? "invisible" : undefined}>
         {(header || detailHeaders) && rows.length > 0 && (
           <div aria-hidden className={`${header ? "flex" : "hidden sm:flex"} px-7 pb-1 text-xs font-medium text-neutral-500`}>
             <span className="flex-1">{header?.label}</span>
@@ -189,6 +201,7 @@ export function RankedList({
             </ul>
           </ScrollArea>
         )}
+        </div>
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-navy-950/50 to-transparent" />
       </CardContent>
     </Panel>

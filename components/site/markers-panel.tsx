@@ -7,8 +7,10 @@ import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Panel } from "@/components/site/panel";
+import { Skeleton } from "@/components/site/skeleton";
 import { KIND_STYLE, LABEL_MAX, MARKER_KINDS, type Marker, type MarkerKind, parseMarker, type SharedMarker } from "@/lib/markers";
 import { isMissingTable, supabase } from "@/lib/supabase";
+import { cn } from "@/lib/utils";
 
 const inputClass = "border-navy-800 bg-navy-950/60 text-neutral-100 placeholder:text-neutral-600";
 const glassButton = "border-navy-800 bg-navy-900/20 text-neutral-100 backdrop-blur-sm hover:bg-navy-900/80";
@@ -188,12 +190,15 @@ export default function MarkersPanel({
   markers,
   onChange,
   onPick,
+  loading = false,
 }: {
   domain: string;
   markers: (Marker | SharedMarker)[];
   /** Owner view only: without it the panel is read-only. */
   onChange?: (markers: Marker[]) => void;
   onPick: (marker: SharedMarker) => void;
+  /** The period is changing: placeholders cover the old period's markers. */
+  loading?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -229,77 +234,86 @@ export default function MarkersPanel({
           )}
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-2">
-        {markers.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-navy-800 p-4 text-sm text-neutral-400">
-            No markers in this range. Add one for a launch or a campaign, or send one from your deploy pipeline (Settings →
-            Deploy markers) so every deploy shows up on the chart.
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {shown.map((marker, i) => {
-              const owned = "id" in marker ? marker : null;
-              const key = owned?.id ?? `${marker.at}-${i}`;
-              return (
-                <li
-                  key={key}
-                  data-testid="marker-row"
-                  className="flex items-center gap-3 rounded-lg border border-navy-800 bg-navy-950/40 px-3 py-2"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onPick(marker)}
-                    className="flex min-w-0 flex-1 items-start gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/40"
-                    aria-label={`Show "${marker.label}" on the chart`}
+      <CardContent className="relative">
+        {loading && (
+          <span data-testid="markers-loading" className="absolute inset-x-6 bottom-6 top-0 z-10 space-y-2 overflow-hidden">
+            {Array.from({ length: SHOWN }, (_, i) => (
+              <Skeleton key={i} className="h-10 w-full" />
+            ))}
+          </span>
+        )}
+        <div className={cn("space-y-2", loading && "invisible")}>
+          {markers.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-navy-800 p-4 text-sm text-neutral-400">
+              No markers in this range. Add one for a launch or a campaign, or send one from your deploy pipeline (Settings →
+              Deploy markers) so every deploy shows up on the chart.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {shown.map((marker, i) => {
+                const owned = "id" in marker ? marker : null;
+                const key = owned?.id ?? `${marker.at}-${i}`;
+                return (
+                  <li
+                    key={key}
+                    data-testid="marker-row"
+                    className="flex items-center gap-3 rounded-lg border border-navy-800 bg-navy-950/40 px-3 py-2"
                   >
-                    <span className="mt-1.5 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: KIND_STYLE[marker.kind].color }} />
-                    <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
-                      <span className="block truncate text-sm font-medium text-neutral-100">{marker.label}</span>
-                      <span className="block shrink-0 text-xs text-neutral-500" title={exactTime(marker.at)}>
-                        {relativeTime(marker.at, now)} · {exactTime(marker.at)}
+                    <button
+                      type="button"
+                      onClick={() => onPick(marker)}
+                      className="flex min-w-0 flex-1 items-start gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/40"
+                      aria-label={`Show "${marker.label}" on the chart`}
+                    >
+                      <span className="mt-1.5 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: KIND_STYLE[marker.kind].color }} />
+                      <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
+                        <span className="block truncate text-sm font-medium text-neutral-100">{marker.label}</span>
+                        <span className="block shrink-0 text-xs text-neutral-500" title={exactTime(marker.at)}>
+                          {relativeTime(marker.at, now)} · {exactTime(marker.at)}
+                        </span>
                       </span>
-                    </span>
-                  </button>
-                  {owned && (
-                    <span className="hidden shrink-0 rounded-full bg-navy-800/60 px-2 py-0.5 text-xs text-neutral-400 sm:inline">
-                      {owned.source === "api" ? "API" : "Manual"}
-                    </span>
-                  )}
-                  {owned?.link && (
-                    <a href={owned.link} target="_blank" rel="noopener noreferrer" className={iconButton} aria-label="Open link">
-                      <ExternalLink className="h-4 w-4" />
-                    </a>
-                  )}
-                  {owned && editable && confirming !== owned.id && (
-                    <button type="button" className={iconButton} aria-label={`Delete "${owned.label}"`} onClick={() => setConfirming(owned.id)}>
-                      <Trash2 className="h-4 w-4" />
                     </button>
-                  )}
-                  {owned && editable && confirming === owned.id && (
-                    <span className="flex shrink-0 items-center gap-1 text-xs">
-                      <button type="button" className="rounded-md bg-red-500/15 px-2 py-1 text-red-300 hover:bg-red-500/25" onClick={() => remove(owned)}>
-                        Delete
+                    {owned && (
+                      <span className="hidden shrink-0 rounded-full bg-navy-800/60 px-2 py-0.5 text-xs text-neutral-400 sm:inline">
+                        {owned.source === "api" ? "API" : "Manual"}
+                      </span>
+                    )}
+                    {owned?.link && (
+                      <a href={owned.link} target="_blank" rel="noopener noreferrer" className={iconButton} aria-label="Open link">
+                        <ExternalLink className="h-4 w-4" />
+                      </a>
+                    )}
+                    {owned && editable && confirming !== owned.id && (
+                      <button type="button" className={iconButton} aria-label={`Delete "${owned.label}"`} onClick={() => setConfirming(owned.id)}>
+                        <Trash2 className="h-4 w-4" />
                       </button>
-                      <button type="button" className="rounded-md px-2 py-1 text-neutral-400 hover:bg-navy-800" onClick={() => setConfirming(null)}>
-                        Keep
-                      </button>
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {markers.length > SHOWN && (
-          <button type="button" className="text-sm text-blue-400 hover:text-blue-300" onClick={() => setShowAll(!showAll)}>
-            {showAll ? "Show fewer" : `Show all ${markers.length}`}
-          </button>
-        )}
-        {deleteError && (
-          <p role="alert" className="text-sm text-red-300">
-            {deleteError}
-          </p>
-        )}
+                    )}
+                    {owned && editable && confirming === owned.id && (
+                      <span className="flex shrink-0 items-center gap-1 text-xs">
+                        <button type="button" className="rounded-md bg-red-500/15 px-2 py-1 text-red-300 hover:bg-red-500/25" onClick={() => remove(owned)}>
+                          Delete
+                        </button>
+                        <button type="button" className="rounded-md px-2 py-1 text-neutral-400 hover:bg-navy-800" onClick={() => setConfirming(null)}>
+                          Keep
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {markers.length > SHOWN && (
+            <button type="button" className="text-sm text-blue-400 hover:text-blue-300" onClick={() => setShowAll(!showAll)}>
+              {showAll ? "Show fewer" : `Show all ${markers.length}`}
+            </button>
+          )}
+          {deleteError && (
+            <p role="alert" className="text-sm text-red-300">
+              {deleteError}
+            </p>
+          )}
+        </div>
       </CardContent>
       {editable && (
         <AddMarkerDialog
