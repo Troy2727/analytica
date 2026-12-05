@@ -27,6 +27,7 @@ import { RankedList, type RankedRow } from "@/components/site/ranked-list";
 import { StatTile, TileNumber } from "@/components/site/stat-tile";
 import { ChangeBadge } from "@/components/site/change-badge";
 import { CompareToggle } from "@/components/site/compare-toggle";
+import { Sparkline } from "@/components/site/sparkline";
 import { FilterBar } from "@/components/site/filter-bar";
 import { Switch } from "@/components/site/switch";
 import MarkersPanel from "@/components/site/markers-panel";
@@ -47,7 +48,7 @@ import {
   topSources,
 } from "@/lib/analytics";
 import { flagUrl } from "@/lib/countries";
-import { type ChangeKind, changeOf } from "@/lib/compare";
+import { type ChangeKind, changeOf, hasPreviousData } from "@/lib/compare";
 import {
   applyFilters,
   DIMENSION_LABELS,
@@ -57,7 +58,7 @@ import {
   removeFilter,
   setFilter,
 } from "@/lib/filters";
-import { capitalize, compactNumber, formatDuration, formatPercent } from "@/lib/format";
+import { capitalize, compactNumber, formatDuration, formatPercent, formatRange } from "@/lib/format";
 import {
   hasImported,
   type ImportedSummary,
@@ -70,7 +71,8 @@ import {
 } from "@/lib/imported";
 import type { Marker, SharedMarker } from "@/lib/markers";
 import { getActiveUsers } from "@/lib/queries";
-import { timeframeStart, withinTimeframe } from "@/lib/timeframe";
+import { type SparkMetric, sparkBuckets, sparkHeights, sparkSummary, sparkValue } from "@/lib/sparkline";
+import { isHourly, timeframeStart, withinTimeframe } from "@/lib/timeframe";
 import type { Engagement, LinkEvent, PageView, Tally, Visit } from "@/types";
 
 const ACTIVE_USERS_REFRESH_MS = 60_000;
@@ -146,7 +148,7 @@ const PAGES_PER_SESSION = {
   format: (n: number | null) => (n === null ? "—" : n.toFixed(1)),
 };
 
-type TileMetric = { key: keyof Totals; changeKind: ChangeKind; lowerIsBetter: boolean; format: (n: number | null) => string };
+type TileMetric = { key: keyof Totals & SparkMetric; changeKind: ChangeKind; lowerIsBetter: boolean; format: (n: number | null) => string };
 
 /** "Mar 5, 2024": the first day after the imported history. */
 const nativeFrom = (summary: ImportedSummary) => {
@@ -172,6 +174,8 @@ export default function GeneralTab({
   markers: allMarkers = [],
   onMarkersChange,
   belowChart,
+  asOf,
+  loading = false,
 }: {
   domain: string;
   pageViews: PageView[];
@@ -191,13 +195,17 @@ export default function GeneralTab({
   onMarkersChange?: (markers: Marker[]) => void;
   /** Owner-only panels shown under the traffic chart (the shared view passes none). */
   belowChart?: React.ReactNode;
+  /** The moment the timeframe was measured back from (default: now). */
+  asOf?: number;
+  /** A new period is loading: placeholders cover the period's numbers, chart and lists. */
+  loading?: boolean;
 }) {
   const [filters, setFilters] = useUrlFilters();
   // Filters narrow every number, chart and card to the matching sessions, in both periods.
   const { pageViews, visits } = useMemo(() => applyFilters(allPageViews, allVisits, filters), [allPageViews, allVisits, filters]);
   const engagement = filters.length ? inSessionsOf(allEngagement, pageViews) : allEngagement;
   const linkEvents = allLinkEvents && filters.length ? inSessionsOf(allLinkEvents, pageViews) : allLinkEvents;
-  const unfilteredPrevious = comparison?.status === "ready" ? comparison.previous : null;
+  const unfilteredPrevious = comparison?.previous ?? null;
   const previous = useMemo(
     () => (unfilteredPrevious ? applyFilters(unfilteredPrevious.pageViews, unfilteredPrevious.visits, filters) : null),
     [unfilteredPrevious, filters]
@@ -215,10 +223,14 @@ export default function GeneralTab({
   const previousImported = useImported && hasImported(unfilteredPrevious?.imported) ? unfilteredPrevious.imported : null;
   const chartComparison: ChartComparison | null = useMemo(
     () =>
-      previous && windows
+      previous && windows && comparison?.enabled
         ? { previous: { ...previous, imported: previousImported }, windowMs: windows.windowMs, asOf: windows.currentEnd }
         : null,
-    [previous, previousImported, windows]
+    [previous, previousImported, windows, comparison?.enabled]
+  );
+  const trend = useMemo(
+    () => sparkBuckets({ pageViews, visits, timeframe, asOf, imported: currentImported?.daily }),
+    [pageViews, visits, timeframe, asOf, currentImported]
   );
   const [activeUsers, setActiveUsers] = useState(0);
   const [countriesOnly, setCountriesOnly] = useState(false);
@@ -248,7 +260,7 @@ export default function GeneralTab({
     return () => clearInterval(timer);
   }, [domain, fixedActiveUsers]);
 
-  if (withinTimeframe(allPageViews, timeframe).length === 0 && withinTimeframe(allVisits, timeframe).length === 0 && !hasImported(imported)) {
+  if (!loading && withinTimeframe(allPageViews, timeframe).length === 0 && withinTimeframe(allVisits, timeframe).length === 0 && !hasImported(imported)) {
     return (
       <>
         {comparison && <CompareToggle comparison={comparison} />}
@@ -262,7 +274,8 @@ export default function GeneralTab({
   }
 
   const current = totalsOf(pageViews, visits, currentImported);
-  const before = previous ? totalsOf(previous.pageViews, previous.visits, previousImported) : null;
+  const before =
+    previous && hasPreviousData({ ...previous, imported: previousImported }) ? totalsOf(previous.pageViews, previous.visits, previousImported) : null;
   const lists = currentImported?.lists ?? {};
   const perPage = pageSessionStats(pageViews, engagement);
   const pageRows: RankedRow[] = mergeTally(topPages(pageViews), lists.page).map(({ label, count }) => ({
@@ -287,14 +300,31 @@ export default function GeneralTab({
   const sourcesFilterable = allVisits.some((visit) => visit.client_session_id);
   const selectable = (key: Series) => ({ selected: series === key, onSelect: () => setSeries(key) });
 
-  /** A tile's comparison: loading, or the change badge and previous value. */
-  const compareTile = (metric: TileMetric) => {
-    if (comparison?.status === "loading") return "loading" as const;
-    if (!before) return undefined;
-    const change = changeOf(metric.changeKind, current[metric.key], before[metric.key]);
+  const hourly = isHourly(timeframe);
+  /** A comparable tile's change badge, trend bars and (Compare on) previous value. */
+  const tileProps = ({ key, changeKind, lowerIsBetter, format }: TileMetric) => {
+    const change = before ? changeOf(changeKind, current[key], before[key]) : null;
+    const bars = sparkHeights(trend.map((bucket) => sparkValue(bucket, key)), key);
     return {
-      badge: change === null ? null : <ChangeBadge change={change} kind={metric.changeKind} lowerIsBetter={metric.lowerIsBetter} />,
-      previous: metric.format(before[metric.key]),
+      loading,
+      change: !comparison
+        ? undefined
+        : change !== null
+          ? <ChangeBadge change={change} kind={changeKind} lowerIsBetter={lowerIsBetter} />
+          : !before && comparison.status === "loading"
+            ? ("loading" as const)
+            : null,
+      changeTitle: windows ? `vs. ${formatRange(windows.previousStart, windows.previousEnd)}` : undefined,
+      // With Compare on the "vs" line keeps its place while the previous period loads or has nothing.
+      previous: comparison?.enabled && windows ? (before ? format(before[key]) : "") : undefined,
+      spark: (
+        <Sparkline
+          bars={bars}
+          label={sparkSummary(trend, key, (n) => format(n), hourly)}
+          partialLast={timeframe !== "0"}
+          selected={series === key}
+        />
+      ),
     };
   };
 
@@ -329,7 +359,7 @@ export default function GeneralTab({
 
   return (
     <>
-      {comparison && <CompareToggle comparison={comparison} />}
+      {comparison && <CompareToggle comparison={comparison} loading={loading} />}
       <FilterBar
         filters={filters}
         onRemove={(dimension) => setFilters(removeFilter(filters, dimension))}
@@ -362,14 +392,14 @@ export default function GeneralTab({
           label="Total Visits"
           value={<TileNumber value={current.visits} text={compactNumber(current.visits)} />}
           {...selectable("visits")}
-          compare={compareTile({ key: "visits", ...METRICS.visits })}
+          {...tileProps({ key: "visits", ...METRICS.visits })}
         />
         <StatTile
           icon={MousePointerClick}
           label="Page Views"
           value={<TileNumber value={current.pageViews} text={compactNumber(current.pageViews)} />}
           {...selectable("pageViews")}
-          compare={compareTile({ key: "pageViews", ...METRICS.pageViews })}
+          {...tileProps({ key: "pageViews", ...METRICS.pageViews })}
         />
         <StatTile
           icon={CornerUpLeft}
@@ -378,20 +408,20 @@ export default function GeneralTab({
             current.bounceRate === null ? "—" : <TileNumber value={current.bounceRate} text={formatPercent(current.bounceRate)} suffix="%" />
           }
           {...selectable("bounceRate")}
-          compare={compareTile({ key: "bounceRate", ...METRICS.bounceRate })}
+          {...tileProps({ key: "bounceRate", ...METRICS.bounceRate })}
         />
         <StatTile
           icon={Timer}
           label="Visit Duration"
           value={formatDuration(current.visitDuration)}
           {...selectable("visitDuration")}
-          compare={compareTile({ key: "visitDuration", ...METRICS.visitDuration })}
+          {...tileProps({ key: "visitDuration", ...METRICS.visitDuration })}
         />
         <StatTile
           icon={Activity}
           label="Pages/Session"
           value={pagesPerSessionText(current)}
-          compare={compareTile({ key: "pagesPerSession", ...PAGES_PER_SESSION })}
+          {...tileProps({ key: "pagesPerSession", ...PAGES_PER_SESSION })}
         />
         <StatTile icon={Clock} label="Active Users (~10 mins)" value={<TileNumber value={fixedActiveUsers ?? activeUsers} text={String(fixedActiveUsers ?? activeUsers)} />} />
       </div>
@@ -409,21 +439,24 @@ export default function GeneralTab({
             markers={markers}
             highlightAt={highlightAt}
             domain={domain}
+            loading={loading}
           />
         </div>
-        <MarkersPanel domain={domain} markers={markers} onChange={onMarkersChange} onPick={pickMarker} />
+        <MarkersPanel domain={domain} markers={markers} onChange={onMarkersChange} onPick={pickMarker} loading={loading} />
       </div>
 
       {belowChart && <div className="my-6">{belowChart}</div>}
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <RankedList title="Top Pages" icon={BarChart2} rows={filterable("page", pageRows)} />
+        <RankedList loading={loading} title="Top Pages" icon={BarChart2} rows={filterable("page", pageRows)} />
         <RankedList
+          loading={loading}
           title="Top Visit Sources"
           icon={ArrowBigUpDash}
           rows={sourcesFilterable ? filterable("source", sourceRows) : sourceRows}
         />
         <RankedList
+          loading={loading}
           title="Visitor Locations"
           icon={MapPin}
           rows={filterable(countriesOnly ? "country" : "city", locationRows)}
@@ -433,12 +466,13 @@ export default function GeneralTab({
             </Button>
           }
         />
-        <RankedList title="Operating Systems" icon={Monitor} rows={filterable("os", withIcon(mergeTally(topOperatingSystems(pageViews), lists.os), osIcon))} />
-        <RankedList title="Device Types" icon={Smartphone} donut rows={filterable("device", withIcon(mergeTally(topDevices(pageViews), lists.device), deviceIcon, capitalize))} />
-        <RankedList title="Browsers" icon={Globe} donut rows={filterable("browser", withIcon(mergeTally(topBrowsers(pageViews), lists.browser), browserIcon))} />
+        <RankedList loading={loading} title="Operating Systems" icon={Monitor} rows={filterable("os", withIcon(mergeTally(topOperatingSystems(pageViews), lists.os), osIcon))} />
+        <RankedList loading={loading} title="Device Types" icon={Smartphone} donut rows={filterable("device", withIcon(mergeTally(topDevices(pageViews), lists.device), deviceIcon, capitalize))} />
+        <RankedList loading={loading} title="Browsers" icon={Globe} donut rows={filterable("browser", withIcon(mergeTally(topBrowsers(pageViews), lists.browser), browserIcon))} />
         {linkEvents && (
           <>
             <RankedList
+              loading={loading}
               title="Top Outbound Links"
               icon={ExternalLink}
               rows={linkRows(linkEvents, "outbound")}
@@ -446,6 +480,7 @@ export default function GeneralTab({
               empty={<NoLinks what="outbound link clicks" />}
             />
             <RankedList
+              loading={loading}
               title="Top File Downloads"
               icon={Download}
               rows={linkRows(linkEvents, "download")}

@@ -24,8 +24,7 @@ export interface SiteData {
 }
 
 /** Page views and visits within the timeframe, plus every custom event, for one domain. */
-export async function getSiteData(domain: string, timeframe: string): Promise<SiteData> {
-  const asOf = Date.now();
+export async function getSiteData(domain: string, timeframe: string, asOf = Date.now()): Promise<SiteData> {
   const since = timeframeStart(timeframe, asOf)?.toISOString();
 
   const views = () => {
@@ -139,6 +138,19 @@ export async function getPeriodData(domain: string, start: number, end: number):
   const error = v.error ?? s.error;
   if (error) throw new Error(error.message);
   return { pageViews: v.data ?? [], visits: s.data ?? [], imported };
+}
+
+/** How many page views plus visits [start, end) holds, without reading them. */
+export async function countPeriodRows(domain: string, start: number, end: number): Promise<number> {
+  const from = new Date(start).toISOString();
+  const to = new Date(end).toISOString();
+  const [v, s] = await Promise.all([
+    supabase.from("page_views").select("id", { count: "exact", head: true }).eq("domain", domain).gte("created_at", from).lt("created_at", to),
+    supabase.from("visits").select("session_id", { count: "exact", head: true }).eq("website_id", domain).gte("created_at", from).lt("created_at", to),
+  ]);
+  const error = v.error ?? s.error;
+  if (error) throw new Error(error.message);
+  return (v.count ?? 0) + (s.count ?? 0);
 }
 
 /** Page views in the last `minutes` minutes: a rough "people on the site now". */
