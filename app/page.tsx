@@ -61,14 +61,14 @@ function Hero() {
             </p>
           </BlurFade>
           <BlurFade delay={0.4}>
-            <div className="mt-10 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+            <div className="mt-10 flex flex-col items-stretch gap-4 sm:flex-row sm:items-center">
               <GlowButton href="/dashboard">
                 Get Started
                 <ChevronRight className="h-5 w-5" />
               </GlowButton>
               <Link
                 href="https://github.com/Troy2727/analytica#readme"
-                className="inline-flex items-center rounded-xl border border-white/15 bg-white/5 px-8 py-4 font-medium text-gray-100 transition hover:border-white/20 hover:bg-white/10"
+                className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 px-8 py-4 font-medium text-gray-100 transition hover:border-white/20 hover:bg-white/10"
               >
                 View Documentation
               </Link>

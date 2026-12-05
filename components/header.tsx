@@ -73,7 +73,7 @@ export default function Header() {
             ) : (
               <Button
                 asChild
-                className="rounded-lg bg-gradient-to-r from-blue-400 to-emerald-400 text-white shadow-lg shadow-blue-900/30 transition hover:-translate-y-0.5"
+                className="rounded-lg border border-white/15 bg-white/5 text-gray-100 transition hover:border-white/20 hover:bg-white/10"
               >
                 <Link href="/sign-in">Sign In</Link>
               </Button>
