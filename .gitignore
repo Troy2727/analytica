@@ -46,6 +46,7 @@ next-env.d.ts
 # playwright
 /test-results/
 /playwright-report/
+.playwright-cli/
 
 # Supabase CLI link state
 supabase/.temp/
