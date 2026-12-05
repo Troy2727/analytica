@@ -1,0 +1,155 @@
+"use client";
+
+import { Activity, ExternalLink, LineChart, RefreshCcw } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { Sparkline } from "@/components/site/sparkline";
+import { Skeleton } from "@/components/site/skeleton";
+import { cardRange, type CardStats, dayBefore, summarizeCard } from "@/lib/agent-card";
+import type { CardWindow } from "@/lib/discussions";
+import { sparkHeights } from "@/lib/sparkline";
+import { supabase } from "@/lib/supabase";
+import { cn } from "@/lib/utils";
+
+const ROW_LIMIT = 10_000;
+
+/** Every number on the card, read live under the owner's row-level security. */
+async function loadStats(domain: string, card: CardWindow): Promise<CardStats> {
+  const range = cardRange(card);
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const prev = dayBefore(range);
+  const [views, previous, visits, errors, checks] = await Promise.all([
+    supabase.from("page_views").select("created_at").eq("domain", domain).gte("created_at", iso(range.from)).lt("created_at", iso(range.to)).limit(ROW_LIMIT),
+    supabase.from("page_views").select("id", { count: "exact", head: true }).eq("domain", domain).gte("created_at", iso(prev.from)).lt("created_at", iso(prev.to)),
+    supabase.from("visits").select("source").eq("website_id", domain).gte("created_at", iso(range.from)).lt("created_at", iso(range.to)).limit(ROW_LIMIT),
+    supabase.from("js_errors").select("id", { count: "exact", head: true }).eq("domain", domain).gte("created_at", iso(range.from)).lt("created_at", iso(range.to)),
+    supabase.from("uptime_checks").select("ok").eq("domain", domain).gte("checked_at", iso(range.from)).lt("checked_at", iso(range.to)).limit(ROW_LIMIT),
+  ]);
+  const failed = [views, previous, visits].find((r) => r.error);
+  if (failed?.error) throw failed.error;
+  return summarizeCard(
+    {
+      views: (views.data ?? []).map((r) => r.created_at as string),
+      previousViews: previous.count ?? 0,
+      sources: (visits.data ?? []).map((r) => r.source as string | null),
+      // A site without error tracking or uptime checks just shows a dash.
+      errors: errors.error ? 0 : (errors.count ?? 0),
+      checks: checks.error ? [] : (checks.data ?? []).map((r) => Boolean(r.ok)),
+    },
+    range
+  );
+}
+
+function windowLabel(card: CardWindow): string {
+  if ("hours" in card) return `Last ${card.hours} hours`;
+  const fmt = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return `${fmt(card.from)} – ${fmt(card.to)}`;
+}
+
+function Cell({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "good" | "bad" }) {
+  return (
+    <div className="min-w-0 rounded-lg border border-navy-800 bg-navy-950/40 px-3 py-2">
+      <p className="text-[11px] uppercase tracking-wide text-neutral-500">{label}</p>
+      <p className="truncate text-base font-bold tabular-nums text-white sm:text-lg" title={value}>
+        {value}
+      </p>
+      {hint && <p className={cn("text-xs leading-tight", tone === "good" ? "text-emerald-300" : tone === "bad" ? "text-rose-300" : "text-neutral-500")}>{hint}</p>}
+    </div>
+  );
+}
+
+/** The agent's card in a thread: traffic, top source, errors and uptime for its window. Refresh re-reads the live data. */
+export function LiveCard({ domain, card }: { domain: string; card: CardWindow }) {
+  const [stats, setStats] = useState<CardStats | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  // Polling re-creates the message objects: key on the window's value, not its identity.
+  const cardKey = JSON.stringify(card);
+  const refresh = useCallback(() => {
+    setLoading(true);
+    setFailed(false);
+    loadStats(domain, JSON.parse(cardKey) as CardWindow)
+      .then(setStats)
+      .catch(() => setFailed(true))
+      .finally(() => setLoading(false));
+  }, [domain, cardKey]);
+
+  useEffect(refresh, [refresh]);
+
+  const change = stats?.change;
+
+  return (
+    <section
+      data-testid="live-card"
+      aria-label="Live traffic card"
+      className="relative mt-2 max-w-xl overflow-hidden rounded-xl border border-emerald-400/40 bg-gradient-to-br from-blue-900/20 to-black shadow-[0_0_28px_-12px_rgba(52,211,153,0.6)]"
+    >
+      <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-300/80 to-transparent" />
+      <header className="flex items-center gap-2 border-b border-navy-800 px-3 py-2">
+        <LineChart className="size-4 text-emerald-300" aria-hidden />
+        <span className="text-sm font-medium text-white">Traffic at this moment</span>
+        <span className="rounded-full bg-emerald-400/10 px-1.5 text-[10px] font-semibold tracking-wider text-emerald-300 ring-1 ring-emerald-400/20">LIVE</span>
+        <span className="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            onClick={refresh}
+            disabled={loading}
+            aria-label="Refresh card"
+            className="rounded-md p-1.5 text-neutral-400 hover:bg-navy-800 hover:text-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/40"
+          >
+            <RefreshCcw className={cn("size-3.5", loading && "animate-spin motion-reduce:animate-none")} />
+          </button>
+          <Link
+            href={`/site/${encodeURIComponent(domain)}`}
+            aria-label="Open site analytics"
+            className="rounded-md p-1.5 text-neutral-400 hover:bg-navy-800 hover:text-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/40"
+          >
+            <ExternalLink className="size-3.5" />
+          </Link>
+        </span>
+      </header>
+      <div className="space-y-2 p-3">
+        <p className="flex items-center gap-1.5 text-xs text-neutral-400">
+          <Activity className="size-3" aria-hidden />
+          {domain} · {windowLabel(card)}
+        </p>
+        {failed ? (
+          <p role="alert" className="text-sm text-red-300">
+            Could not load the numbers. Try refresh.
+          </p>
+        ) : !stats ? (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Skeleton key={i} className="h-16 rounded-lg" />
+            ))}
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Cell
+                label="Page views"
+                value={stats.views.toLocaleString()}
+                hint={change === null || change === undefined ? "no data day before" : `${change > 0 ? "+" : ""}${change}% vs day before`}
+                tone={change ? (change > 0 ? "good" : "bad") : undefined}
+              />
+              <Cell label="Top source" value={stats.topSource?.name ?? "—"} hint={stats.topSource ? `${stats.topSource.visits} visits` : "no visits"} />
+              <Cell label="JS errors" value={stats.errors.toLocaleString()} tone={stats.errors > 0 ? "bad" : undefined} hint={stats.errors > 0 ? "check Errors tab" : "none"} />
+              <Cell
+                label="Uptime"
+                value={stats.uptime === null ? "—" : `${stats.uptime}%`}
+                hint={stats.uptime === null ? "no checks" : stats.uptime < 100 ? "had downtime" : "all checks passed"}
+                tone={stats.uptime === null ? undefined : stats.uptime < 100 ? "bad" : "good"}
+              />
+            </div>
+            <Sparkline
+              bars={sparkHeights(stats.hourly, "pageViews")}
+              label={`Page views per hour: peak ${Math.max(0, ...stats.hourly)}`}
+              selected
+            />
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

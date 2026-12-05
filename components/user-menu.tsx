@@ -1,7 +1,7 @@
 "use client";
 
 import type { User } from "@supabase/supabase-js";
-import { Key, LayoutDashboard, LogOut } from "lucide-react";
+import { Key, LayoutDashboard, LogOut, MessagesSquare } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { supabase } from "@/lib/supabase";
 
-/** Avatar button with links to the dashboard and settings, and sign-out. */
+/** Avatar button with links to the dashboard, discussions and settings, and sign-out. */
 export default function UserMenu({ user }: { user: User }) {
   const router = useRouter();
   const firstName = String(user.user_metadata?.full_name ?? "").split(" ")[0] || "User";
@@ -49,6 +49,10 @@ export default function UserMenu({ user }: { user: User }) {
         <DropdownMenuItem onClick={() => router.push("/dashboard")}>
           <LayoutDashboard className="mr-2 h-4 w-4" />
           Dashboard
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => router.push("/discuss")}>
+          <MessagesSquare className="mr-2 h-4 w-4" />
+          Discuss
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => router.push("/settings")}>
           <Key className="mr-2 h-4 w-4" />
