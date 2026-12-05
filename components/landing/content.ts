@@ -81,6 +81,18 @@ export const ALERTS: PreviewMessage[] = [
       { name: "Plan", value: "Free trial" },
     ],
   },
+  {
+    time: "Today at 5:52 PM",
+    emoji: "🛒",
+    title: "Order Placed",
+    description: "A customer finished checkout on the store.",
+    fields: [
+      { name: "Domain", value: "shop.example.com" },
+      { name: "Total", value: "$84.00" },
+      { name: "Items", value: "3" },
+      { name: "Country", value: "Germany" },
+    ],
+  },
 ];
 
 export const SETUP_SAMPLES: CodeSample[] = [
