@@ -1,0 +1,12 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # 0 = no routine version-bump PRs; security update PRs still open as before.
+    open-pull-requests-limit: 0
+    ignore:
+      # ESLint 9+ drops .eslintrc.json, which this project still uses.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
