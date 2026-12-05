@@ -4,6 +4,43 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Panel } from "@/components/site/panel";
 import { compactNumber } from "@/lib/format";
 
+/** Donut colors for the first rows; the rest share the last one. */
+const SHARE_COLORS = ["#60a5fa", "#34d399", "#22d3ee", "#a78bfa", "#64748b"];
+const shareColor = (index: number) => SHARE_COLORS[Math.min(index, SHARE_COLORS.length - 1)];
+
+/** A ring split by each row's share of the total, with the total in the middle. */
+function ShareDonut({ rows, total }: { rows: RankedRow[]; total: number }) {
+  const radius = 34;
+  const length = 2 * Math.PI * radius;
+  let offset = 0;
+  return (
+    <svg viewBox="0 0 88 88" className="size-24 shrink-0 -rotate-90" aria-hidden>
+      <circle cx="44" cy="44" r={radius} fill="none" stroke="#0f172a" strokeWidth="10" />
+      {rows.map((row, i) => {
+        const part = (row.count / total) * length;
+        const arc = (
+          <circle
+            key={row.key}
+            cx="44"
+            cy="44"
+            r={radius}
+            fill="none"
+            stroke={shareColor(i)}
+            strokeWidth="10"
+            strokeDasharray={`${Math.max(part - 1.5, 0)} ${length}`}
+            strokeDashoffset={-offset}
+          />
+        );
+        offset += part;
+        return arc;
+      })}
+      <text x="44" y="44" transform="rotate(90 44 44)" textAnchor="middle" dominantBaseline="central" className="fill-white text-[13px] font-bold">
+        {compactNumber(total)}
+      </text>
+    </svg>
+  );
+}
+
 export interface RankedRow {
   key: string;
   count: number;
@@ -27,6 +64,7 @@ export function RankedList({
   action,
   header,
   empty,
+  donut = false,
 }: {
   title: string;
   icon: LucideIcon;
@@ -36,9 +74,13 @@ export function RankedList({
   header?: { label: string; count: string };
   /** Shown instead of the list when there are no rows. */
   empty?: React.ReactNode;
+  /** Adds a donut of each row's share above the list, for short lists like devices. */
+  donut?: boolean;
 }) {
   const largest = Math.max(1, ...rows.map((row) => row.count));
   const detailHeaders = rows[0]?.details?.map((d) => d.label);
+  const total = rows.reduce((sum, row) => sum + row.count, 0);
+  const showDonut = donut && total > 0;
 
   return (
     <Panel>
@@ -65,13 +107,25 @@ export function RankedList({
             {rows.some((row) => row.select) && <span className="ml-2 w-3.5" />}
           </div>
         )}
+        {showDonut && (
+          <div className="flex items-center gap-5 px-6 pb-3">
+            <ShareDonut rows={rows} total={total} />
+            <div className="min-w-0 text-sm">
+              <p className="text-xs uppercase tracking-wide text-neutral-500">Top share</p>
+              <div className="mt-1 truncate font-semibold text-white">{rows[0].content}</div>
+              <p className="bg-gradient-to-r from-blue-300 to-emerald-300 bg-clip-text text-2xl font-bold text-transparent">
+                {Math.round((rows[0].count / total) * 100)}%
+              </p>
+            </div>
+          </div>
+        )}
         {rows.length === 0 && empty ? (
           <div className="px-6 pb-8 pt-6 text-center text-sm text-neutral-400">{empty}</div>
         ) : (
           // Radix lays the viewport's child out as a table, which grows to fit a long label; block keeps truncation working.
-          <ScrollArea className="h-[300px] [&>[data-radix-scroll-area-viewport]>div]:!block">
+          <ScrollArea className={`${showDonut ? "h-[220px]" : "h-[300px]"} [&>[data-radix-scroll-area-viewport]>div]:!block`}>
             <ul className="space-y-2 px-4 pb-4">
-              {rows.map((row) => (
+              {rows.map((row, index) => (
                 <li
                   key={row.key}
                   className={`group relative flex items-center justify-between rounded-md bg-gradient-to-br from-blue-900/30 to-black/50 px-3 py-2 ${
@@ -94,6 +148,9 @@ export function RankedList({
                     className="absolute inset-y-0 left-0 rounded-md bg-navy-800/50"
                     style={{ width: `${(row.count / largest) * 100}%` }}
                   />
+                  {showDonut && (
+                    <span aria-hidden className="relative z-10 mr-2 size-2 shrink-0 rounded-full" style={{ backgroundColor: shareColor(index) }} />
+                  )}
                   <span className="relative z-10 min-w-0 flex-1 text-sm text-neutral-100">
                     {row.content}
                     {row.details && (
@@ -106,6 +163,7 @@ export function RankedList({
                     title={row.count.toLocaleString("en-US")}
                     className={`relative z-10 pl-3 text-sm text-white ${row.details ? "w-16 text-right" : ""}`}
                   >
+                    {showDonut && <span className="mr-2 text-xs text-neutral-400">{Math.round((row.count / total) * 100)}%</span>}
                     {compactNumber(row.count)}
                   </span>
                   {row.details?.map((d) => (

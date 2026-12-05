@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRightIcon, RefreshCcw } from "lucide-react";
+import { ArrowUpRightIcon, ChevronRight, RefreshCcw } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -174,6 +174,7 @@ export default function SitePage() {
         </header>
 
         <Tabs value={tab} onValueChange={setTab} className="w-full">
+          <div className="relative">
           <TabsList className="mb-2 w-full justify-start overflow-x-auto border border-navy-900 bg-navy-900/30 p-1 backdrop-blur-sm">
             {TABS.map((tab) => (
               <TabsTrigger
@@ -185,6 +186,14 @@ export default function SitePage() {
               </TabsTrigger>
             ))}
           </TabsList>
+            {/* Phones can't fit every tab: a fade and arrow show the row scrolls. */}
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 right-0 mb-2 flex w-12 items-center justify-end rounded-r-md bg-gradient-to-l from-navy-950 via-navy-950/80 to-transparent pr-1.5 lg:hidden"
+            >
+              <ChevronRight className="size-4 text-blue-300" />
+            </span>
+          </div>
           <TabsContent value="general">
             <GeneralTab
               domain={domain}

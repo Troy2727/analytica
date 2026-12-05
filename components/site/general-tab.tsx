@@ -432,8 +432,8 @@ export default function GeneralTab({
           }
         />
         <RankedList title="Operating Systems" icon={Monitor} rows={filterable("os", withIcon(mergeTally(topOperatingSystems(pageViews), lists.os), osIcon))} />
-        <RankedList title="Device Types" icon={Smartphone} rows={filterable("device", withIcon(mergeTally(topDevices(pageViews), lists.device), deviceIcon, capitalize))} />
-        <RankedList title="Browsers" icon={Globe} rows={filterable("browser", withIcon(mergeTally(topBrowsers(pageViews), lists.browser), browserIcon))} />
+        <RankedList title="Device Types" icon={Smartphone} donut rows={filterable("device", withIcon(mergeTally(topDevices(pageViews), lists.device), deviceIcon, capitalize))} />
+        <RankedList title="Browsers" icon={Globe} donut rows={filterable("browser", withIcon(mergeTally(topBrowsers(pageViews), lists.browser), browserIcon))} />
         {linkEvents && (
           <>
             <RankedList
