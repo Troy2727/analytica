@@ -18,7 +18,7 @@ export const TINTS = {
 export const HIGHLIGHTS = [
   { icon: Activity, tint: TINTS.blue, tag: "Real-time", value: "Live", label: "Page views as they happen" },
   { icon: BellRing, tint: TINTS.emerald, tag: "Alerts", value: "Instant", label: "Events sent to Discord" },
-  { icon: Zap, tint: TINTS.purple, tag: "Script", value: "< 6KB", label: "Won't slow your site down" },
+  { icon: Zap, tint: TINTS.purple, tag: "Script", value: "5.5 KB", label: "Gzipped. Won't slow your site down" },
   { icon: Gift, tint: TINTS.amber, tag: "Open source", value: "$0", label: "Free forever" },
 ];
 
