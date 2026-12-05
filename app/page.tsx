@@ -115,9 +115,9 @@ function Hero() {
         <div className="mx-auto max-w-7xl overflow-hidden rounded-2xl border border-blue-400/20 pb-0 shadow-2xl shadow-blue-950/50">
           <Safari url="https://analytica-phi.vercel.app">
             <Image
-              src="/hero-dashboard-v5.jpg"
+              src="/hero-dashboard-v6.jpg"
               alt="The Analytica dashboard for a website"
-              width={2609}
+              width={2610}
               height={2020}
               sizes="(min-width: 1280px) 1280px, 100vw"
               priority
