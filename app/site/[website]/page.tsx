@@ -4,6 +4,7 @@ import { ArrowUpRightIcon, ChevronRight, RefreshCcw } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DiscussWorkspace } from "@/components/discuss/discuss-workspace";
 import Loading from "@/components/loading";
 import AudienceTab from "@/components/site/audience-tab";
 import CommandMenu from "@/components/site/command-menu";
@@ -41,6 +42,7 @@ const TABS = [
   { value: "health", label: "Health" },
   { value: "errors", label: "Errors" },
   { value: "custom-events", label: "Events" },
+  { value: "discuss", label: "Discuss" },
   { value: "settings", label: "Settings" },
 ];
 
@@ -65,6 +67,8 @@ export default function SitePage() {
   const [tab, setTab] = useState("general");
   // Back from Google's consent screen (/api/imports/google/callback): open Settings, where the import continues.
   const [importReturn, setImportReturn] = useState<string | null>(null);
+  // A copied thread link (?thread=<id>) opens the Discuss tab on that thread.
+  const [threadId, setThreadId] = useState<string | null>(null);
   const comparison = useComparison(domain, timeframe, data?.asOf);
   const prefetchPrevious = comparison.prefetch;
   // The period being loaded; "refresh" reloads the period on screen.
@@ -158,6 +162,14 @@ export default function SitePage() {
   useEffect(() => {
     if (owned) load("0");
   }, [owned, load]);
+
+  useEffect(() => {
+    const thread = new URLSearchParams(window.location.search).get("thread");
+    if (thread) {
+      setThreadId(thread);
+      setTab("discuss");
+    }
+  }, []);
 
   useEffect(() => {
     const result = new URLSearchParams(window.location.search).get("import");
@@ -304,6 +316,7 @@ export default function SitePage() {
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="custom-events">
             <EventsTab events={data.events} />
           </TabsContent>
+          <TabsContent value="discuss">{user && <DiscussWorkspace user={user} domains={[domain]} initialThreadId={threadId} />}</TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="settings">
             <SettingsTab domain={domain} importReturn={importReturn} />
           </TabsContent>

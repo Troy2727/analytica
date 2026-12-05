@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, MessagesSquare } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { KIND_STYLE, type MarkerPin, type SharedMarker } from "@/lib/markers";
 
@@ -147,16 +147,26 @@ export function MarkerCard({
             <span>{whenLabel(marker.at)}</span>
           </p>
           <p className="break-words text-sm font-medium text-white">{marker.label}</p>
-          {marker.link && (
-            <a
-              href={marker.link}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300"
-            >
-              Open link <ExternalLink className="size-3" />
-            </a>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {marker.link && (
+              <a
+                href={marker.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300"
+              >
+                Open link <ExternalLink className="size-3" />
+              </a>
+            )}
+            {"id" in marker && typeof marker.id === "string" && (
+              <a
+                href={`/discuss?marker=${encodeURIComponent(marker.id)}`}
+                className="inline-flex items-center gap-1 text-xs text-emerald-300 hover:text-emerald-200"
+              >
+                Discuss <MessagesSquare className="size-3" />
+              </a>
+            )}
+          </div>
         </div>
       ))}
     </div>
