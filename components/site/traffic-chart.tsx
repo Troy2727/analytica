@@ -1,7 +1,7 @@
 "use client";
 
 import { Eye } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { type ChartConfig, ChartContainer, ChartTooltip } from "@/components/ui/chart";
@@ -91,6 +91,7 @@ export default function TrafficChart({
   domain?: string;
 }) {
   const hourly = isHourly(timeframe);
+  const fillId = `fill-${useId().replace(/:/g, "")}`;
   const [showMarkers, setShowMarkers] = useState(true);
   const storageKey = domain ? `analytica:markers:${domain}` : null;
   useEffect(() => {
@@ -195,7 +196,13 @@ export default function TrafficChart({
         )}
         <ChartContainer config={SERIES} className="max-h-[500px] min-h-[200px] w-full">
           <AreaChart accessibilityLayer data={chartData} margin={{ left: 12, right: 12, top: 4 }}>
-            <CartesianGrid vertical={false} stroke="#374151" />
+            <defs>
+              <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={SERIES[series].color} stopOpacity={0.45} />
+                <stop offset="100%" stopColor={SERIES[series].color} stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="#1e293b" strokeDasharray="3 3" />
             <XAxis
               dataKey="start"
               tickLine={false}
@@ -223,7 +230,7 @@ export default function TrafficChart({
                 const color = SERIES[series].color;
                 if (!comparison) {
                   return (
-                    <div className="rounded-md border border-navy-800 bg-navy-900 px-3 py-2 shadow-lg">
+                    <div className="rounded-xl border border-blue-400/20 bg-slate-950/90 px-3 py-2 shadow-xl shadow-black/40 backdrop-blur-md">
                       <p className="mb-1 text-sm text-neutral-300">{label(Number(start))}</p>
                       <p className="text-xs font-semibold uppercase text-neutral-400">{metric.label}</p>
                       <p className="flex items-center gap-2 text-sm font-bold text-white">
@@ -238,7 +245,7 @@ export default function TrafficChart({
                 return (
                   <div
                     data-testid="chart-tooltip"
-                    className="min-w-[200px] max-w-[220px] space-y-2 rounded-md border border-navy-800 bg-navy-900 px-3 py-2 shadow-lg sm:max-w-[300px]"
+                    className="min-w-[200px] max-w-[220px] space-y-2 rounded-xl border border-blue-400/20 bg-slate-950/90 px-3 py-2 shadow-xl shadow-black/40 backdrop-blur-md sm:max-w-[300px]"
                   >
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-xs font-semibold uppercase text-neutral-300">{metric.label}</span>
@@ -269,7 +276,7 @@ export default function TrafficChart({
                 key={`prev-${series}`}
                 dataKey={previousKey}
                 name={`Previous ${SERIES[series].label}`}
-                type="linear"
+                type="monotone"
                 stroke={SERIES[series].color}
                 strokeOpacity={0.45}
                 strokeWidth={2}
@@ -286,14 +293,13 @@ export default function TrafficChart({
               key={series}
               dataKey={series}
               name={SERIES[series].label}
-              type="linear"
+              type="monotone"
               stroke={SERIES[series].color}
-              strokeWidth={2}
+              strokeWidth={2.5}
               strokeLinecap="round"
               strokeLinejoin="round"
-              fill={SERIES[series].color}
-              fillOpacity={0.4}
-              activeDot={{ r: 2.5, fill: SERIES[series].color }}
+              fill={`url(#${fillId})`}
+              activeDot={{ r: 4, fill: SERIES[series].color, stroke: "#020617", strokeWidth: 2 }}
               connectNulls={false}
             />
             {shownPins.map((pin) => (
