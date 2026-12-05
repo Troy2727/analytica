@@ -347,8 +347,12 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
 }
 
-const tile = (page: Page, label: string) =>
-  page.locator(`xpath=//span[normalize-space()='${label}']/parent::span/following-sibling::span[1]/span[1]`);
+// A tile's number: its plain-text copy when the number animates (NumberFlow's digit wheels
+// are in the element's text too), otherwise the value itself.
+const tile = (page: Page, label: string) => {
+  const value = `//span[normalize-space()='${label}']/parent::span/following-sibling::span[1]/span[1]`;
+  return page.locator(`xpath=${value}/span[@class='sr-only'] | ${value}[not(span[@class='sr-only'])]`);
+};
 
 test.describe("imported history on the dashboard", () => {
   test.describe.configure({ timeout: 90_000 });
