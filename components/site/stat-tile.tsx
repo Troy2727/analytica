@@ -1,7 +1,28 @@
+"use client";
+
+import NumberFlow, { type Format } from "@number-flow/react";
 import type { LucideIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { CardHeader, CardTitle } from "@/components/ui/card";
 import { Panel } from "@/components/site/panel";
 import { cn } from "@/lib/utils";
+
+const COMPACT: Format = { notation: "compact", minimumFractionDigits: 2, maximumFractionDigits: 2 };
+
+/**
+ * A tile number that counts up from 0 when it appears and rolls to each new value
+ * (NumberFlow, MIT). `text` is the same number as plain text, for screen readers and tests.
+ */
+export function TileNumber({ value, text, suffix }: { value: number; text: string; suffix?: string }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => setShown(value), [value]);
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <NumberFlow aria-hidden value={shown} suffix={suffix} format={suffix || shown < 1000 ? { maximumFractionDigits: 2 } : COMPACT} />
+    </>
+  );
+}
 
 /**
  * A headline number with an icon and label, e.g. "Page Views 1.2K". With `onSelect`
@@ -17,7 +38,7 @@ export function StatTile({
 }: {
   icon: LucideIcon;
   label: string;
-  value: string | number;
+  value: React.ReactNode;
   selected?: boolean;
   onSelect?: () => void;
   /** Comparison with the previous period: still loading, or a change badge and the earlier value. */
@@ -38,7 +59,8 @@ export function StatTile({
         </span>
       </span>
       <span className="flex flex-wrap items-baseline gap-x-2">
-        <span className="whitespace-nowrap bg-gradient-to-b from-white via-blue-100 to-emerald-300 bg-clip-text text-3xl font-bold tracking-tight text-transparent md:text-4xl">
+        {/* Solid color: NumberFlow's moving digits don't render through gradient (background-clip) text. */}
+        <span className="whitespace-nowrap text-3xl font-bold tabular-nums tracking-tight text-white md:text-4xl">
           {value}
         </span>
         {compare && compare !== "loading" && compare.badge && (

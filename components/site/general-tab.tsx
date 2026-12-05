@@ -24,7 +24,7 @@ import { CardContent } from "@/components/ui/card";
 import { Panel } from "@/components/site/panel";
 import { browserIcon, deviceIcon, osIcon } from "@/components/site/platform-icons";
 import { RankedList, type RankedRow } from "@/components/site/ranked-list";
-import { StatTile } from "@/components/site/stat-tile";
+import { StatTile, TileNumber } from "@/components/site/stat-tile";
 import { ChangeBadge } from "@/components/site/change-badge";
 import { CompareToggle } from "@/components/site/compare-toggle";
 import { FilterBar } from "@/components/site/filter-bar";
@@ -360,21 +360,23 @@ export default function GeneralTab({
         <StatTile
           icon={Users}
           label="Total Visits"
-          value={compactNumber(current.visits)}
+          value={<TileNumber value={current.visits} text={compactNumber(current.visits)} />}
           {...selectable("visits")}
           compare={compareTile({ key: "visits", ...METRICS.visits })}
         />
         <StatTile
           icon={MousePointerClick}
           label="Page Views"
-          value={compactNumber(current.pageViews)}
+          value={<TileNumber value={current.pageViews} text={compactNumber(current.pageViews)} />}
           {...selectable("pageViews")}
           compare={compareTile({ key: "pageViews", ...METRICS.pageViews })}
         />
         <StatTile
           icon={CornerUpLeft}
           label="Bounce Rate"
-          value={formatPercent(current.bounceRate)}
+          value={
+            current.bounceRate === null ? "—" : <TileNumber value={current.bounceRate} text={formatPercent(current.bounceRate)} suffix="%" />
+          }
           {...selectable("bounceRate")}
           compare={compareTile({ key: "bounceRate", ...METRICS.bounceRate })}
         />
@@ -391,7 +393,7 @@ export default function GeneralTab({
           value={pagesPerSessionText(current)}
           compare={compareTile({ key: "pagesPerSession", ...PAGES_PER_SESSION })}
         />
-        <StatTile icon={Clock} label="Active Users (~10 mins)" value={fixedActiveUsers ?? activeUsers} />
+        <StatTile icon={Clock} label="Active Users (~10 mins)" value={<TileNumber value={fixedActiveUsers ?? activeUsers} text={String(fixedActiveUsers ?? activeUsers)} />} />
       </div>
 
       <div className="my-6 space-y-6">

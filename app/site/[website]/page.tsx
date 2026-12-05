@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import Loading from "@/components/loading";
 import AudienceTab from "@/components/site/audience-tab";
+import CommandMenu from "@/components/site/command-menu";
 import DaySummary from "@/components/site/day-summary";
 import ErrorsTab from "@/components/site/errors-tab";
 import EventsTab from "@/components/site/events-tab";
@@ -154,6 +155,16 @@ export default function SitePage() {
             <p className="text-sm text-neutral-100">Track your website performance and user engagement</p>
           </div>
           <div className="flex items-center gap-4">
+            {user && (
+              <CommandMenu
+                userId={user.id}
+                domain={domain}
+                tabs={TABS}
+                onTab={setTab}
+                onTimeframe={load}
+                onRefresh={() => load(timeframe)}
+              />
+            )}
             <Select value={timeframe} onValueChange={load}>
               <SelectTrigger className={`w-[180px] ${glassControl}`}>
                 <SelectValue placeholder="Select timeframe" />
