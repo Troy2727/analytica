@@ -15,7 +15,7 @@ import { isMissingTable } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
 const DEMO_SITE = "analytica-phi.vercel.app";
-// Its password is public, so it can read the demo site's threads but not write.
+// Its password is public: on the demo site it may read and post, but not delete.
 const DEMO_ACCOUNT = "demo@example.com";
 const inputClass = "border-navy-800 bg-navy-950/60 text-neutral-100 placeholder:text-neutral-600";
 const glassButton = "border-navy-800 bg-navy-900/20 text-neutral-100 backdrop-blur-sm hover:bg-navy-900/80";
@@ -166,14 +166,23 @@ export function DiscussWorkspace({
 
   // Desktop shows the list and a thread side by side: open the newest so the right side isn't empty.
   // Phones show one at a time, so they stay on the list.
+  // The updater sees a thread chosen in the same render (a marker's new thread), which `selectedId` here may not yet.
   useEffect(() => {
-    if (!selectedId && threads?.length && window.matchMedia("(min-width: 768px)").matches) select(threads[0].id);
-  }, [threads, selectedId, select]);
+    if (!selectedId && threads?.length && window.matchMedia("(min-width: 768px)").matches) setSelectedId((chosen) => chosen ?? threads[0].id);
+  }, [threads, selectedId]);
+
+  // Keep the open thread in the URL, however it was opened, so a copied link opens it.
+  useEffect(() => {
+    if (!selectedId) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("thread") === selectedId) return;
+    url.searchParams.set("thread", selectedId);
+    window.history.replaceState(null, "", url);
+  }, [selectedId]);
 
   const selected = threads?.find((t) => t.id === selectedId) ?? null;
   const isDemo = user.email === DEMO_ACCOUNT;
-  const writable = isDemo ? domains.filter((d) => d !== DEMO_SITE) : domains;
-  const canCreate = writable.length > 0;
+  const canCreate = domains.length > 0;
 
   if (missing) {
     return (
@@ -205,7 +214,7 @@ export function DiscussWorkspace({
             key={selected.id}
             thread={selected}
             user={user}
-            readOnly={isDemo && selected.domain === DEMO_SITE}
+            canDelete={!(isDemo && selected.domain === DEMO_SITE)}
             onBack={() => select(null)}
             onChanged={refresh}
             onDeleted={() => {
@@ -231,7 +240,7 @@ export function DiscussWorkspace({
       </div>
       <NewThreadDialog
         open={creating}
-        domains={writable}
+        domains={domains}
         onOpenChange={setCreating}
         onCreated={(thread) => {
           setThreads((rows) => [thread, ...(rows ?? [])]);

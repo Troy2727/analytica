@@ -302,13 +302,17 @@ test.describe("discuss page", () => {
     }
   });
 
-  test("P3 the demo site's threads are read-only", async ({ page }) => {
+  test("P3 the demo account can post on the demo site but not delete its threads", async ({ page }) => {
     const threads = seedThreads().map((t) => ({ ...t, domain: "analytica-phi.vercel.app" }));
-    await script(page, threads);
-    await signIn(page);
+    const writes = await script(page, threads);
+    await signIn(page); // the demo account
     await page.goto(`/discuss?thread=${threads[1].id}`, { waitUntil: "domcontentloaded" });
     const thread = page.getByTestId("thread-view");
-    await expect(thread.getByRole("textbox", { name: "Message" })).toBeDisabled({ timeout: 20_000 });
-    await expect(thread.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "The demo site is read-only");
+    const box = thread.getByRole("textbox", { name: "Message" });
+    await expect(box).toBeEnabled({ timeout: 20_000 });
+    await box.fill("Hello from the demo");
+    await box.press("Enter");
+    await expect.poll(() => writes.find((w) => w.table === "thread_messages")?.body).toMatchObject({ body: "Hello from the demo" });
+    await expect(thread.getByRole("button", { name: "Thread options" })).toHaveCount(0);
   });
 });

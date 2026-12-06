@@ -49,7 +49,7 @@ function Body({ text }: { text: string }) {
 export function ThreadView({
   thread,
   user,
-  readOnly,
+  canDelete,
   onBack,
   onChanged,
   onDeleted,
@@ -57,7 +57,8 @@ export function ThreadView({
   thread: Thread;
   user: User;
   /** The demo site: anyone can sign in to it, so it can't be posted to. */
-  readOnly: boolean;
+  /** False for the public demo account on the demo site: it may post there, not delete. */
+  canDelete: boolean;
   onBack: () => void;
   /** A message was posted or read: the sidebar refreshes its order and unread counts. */
   onChanged: () => void;
@@ -186,7 +187,7 @@ export function ThreadView({
         <span role="status" className="sr-only">
           {copied ? "Link copied" : ""}
         </span>
-        {!readOnly && (
+        {canDelete && (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label="Thread options" className={iconButton}>
               <MoreHorizontal className="size-4" />
@@ -274,8 +275,8 @@ export function ThreadView({
             ref={inputRef}
             rows={2}
             value={draft}
-            disabled={readOnly || sending}
-            placeholder={readOnly ? "The demo site is read-only" : "Message…"}
+            disabled={sending}
+            placeholder="Message…"
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -286,12 +287,12 @@ export function ThreadView({
             className="block w-full resize-none bg-transparent px-3 pt-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:outline-none disabled:cursor-not-allowed"
           />
           <div className="flex items-center justify-between px-2 pb-2">
-            <button type="button" onClick={mention} disabled={readOnly || sending} aria-label={`Mention @${AGENT_NAME}`} className={iconButton}>
+            <button type="button" onClick={mention} disabled={sending} aria-label={`Mention @${AGENT_NAME}`} className={iconButton}>
               <AtSign className="size-4" />
             </button>
             <button
               type="submit"
-              disabled={readOnly || sending || !draft.trim()}
+              disabled={sending || !draft.trim()}
               aria-label="Send message"
               className="inline-flex size-8 items-center justify-center rounded-lg bg-gradient-to-r from-blue-400 to-emerald-400 text-navy-950 transition-opacity hover:opacity-90 disabled:opacity-30"
             >

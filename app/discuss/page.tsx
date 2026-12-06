@@ -45,7 +45,7 @@ export default function DiscussPage() {
         url.searchParams.set("thread", t.id);
         window.history.replaceState(null, "", url);
       } catch {
-        setNotice(marker.domain === "analytica-phi.vercel.app" ? "The demo site is read-only: threads can't be started on it." : "Could not open a thread for that marker.");
+        setNotice("Could not open a thread for that marker.");
       }
     })();
   }, [user]);
