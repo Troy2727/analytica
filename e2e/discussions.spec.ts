@@ -302,6 +302,26 @@ test.describe("discuss page", () => {
     }
   });
 
+  test("P8 a thread's row shows the same face as the thread it opens", async ({ page, isMobile }) => {
+    test.skip(isMobile, "phones hide the photo in the thread header");
+    await script(page);
+    await signIn(page);
+    await page.goto("/discuss", { waitUntil: "domcontentloaded" });
+    const rows = page.getByTestId("thread-row");
+    await expect(rows).toHaveCount(2, { timeout: 20_000 });
+    for (const title of ["Checkout outage", "Launch week plan"]) {
+      await rows.filter({ hasText: title }).click();
+      await expect(page.getByTestId("thread-view").getByRole("heading", { name: title })).toBeVisible();
+      const rowPhoto = rows.filter({ hasText: title }).getByTestId("person-avatar").locator("img");
+      const headerPhoto = page.getByTestId("thread-view").locator("header").getByTestId("person-avatar").first().locator("img");
+      await expect(rowPhoto).toBeVisible();
+      await expect(headerPhoto).toHaveAttribute("src", (await rowPhoto.getAttribute("src")) ?? "missing");
+    }
+    // Each thread has its own face.
+    const faces = await rows.getByTestId("person-avatar").locator("img").evaluateAll((imgs) => imgs.map((i) => i.getAttribute("src")));
+    expect(new Set(faces).size).toBe(2);
+  });
+
   test("P6 reading back isn't interrupted by new messages; the arrow brings you to the latest", async ({ page }) => {
     await script(page);
     const id = seedThreads()[0].id;

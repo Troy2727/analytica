@@ -4,6 +4,7 @@ import type { User } from "@supabase/supabase-js";
 import { MessagesSquare } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DiscussSidebar } from "@/components/discuss/discuss-sidebar";
+import { threadPhoto } from "@/components/discuss/person-avatar";
 import { ThreadView } from "@/components/discuss/thread-view";
 import { Panel } from "@/components/site/panel";
 import { Button } from "@/components/ui/button";
@@ -227,6 +228,7 @@ export function DiscussWorkspace({
             key={selected.id}
             thread={selected}
             user={user}
+            starterPhoto={threadPhoto(selected, threads ?? [], user)}
             canDelete={!(isDemo && selected.domain === DEMO_SITE)}
             onBack={() => select(null)}
             onChanged={refresh}

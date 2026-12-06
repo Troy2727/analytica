@@ -90,6 +90,7 @@ function FollowOwnMessage({ sent }: { sent: number }) {
 export function ThreadView({
   thread,
   user,
+  starterPhoto,
   canDelete,
   onBack,
   onChanged,
@@ -97,6 +98,8 @@ export function ThreadView({
 }: {
   thread: Thread;
   user: User;
+  /** The starter's face, the same one as on the thread's row in the list. */
+  starterPhoto: string;
   /** The demo site: anyone can sign in to it, so it can't be posted to. */
   /** False for the public demo account on the demo site: it may post there, not delete. */
   canDelete: boolean;
@@ -202,7 +205,7 @@ export function ThreadView({
         <button type="button" onClick={onBack} aria-label="Back to threads" className={cn(iconButton, "-ml-1 md:hidden")}>
           <ArrowLeft className="size-[18px]" />
         </button>
-        <PersonAvatar id={thread.created_by} user={user} className="hidden size-11 shrink-0 md:flex" />
+        <PersonAvatar id={thread.created_by} user={user} src={starterPhoto} className="hidden size-11 shrink-0 md:flex" />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-[17px] font-semibold tracking-tight text-white">{thread.title}</h2>
           <p data-testid="thread-started" className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-neutral-400">
@@ -240,7 +243,12 @@ export function ThreadView({
                         aria-label={`${name}, ${role.toLowerCase()}`}
                         className="-mr-2 rounded-full transition duration-300 hover:z-10 hover:scale-110 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50"
                       >
-                        <PersonAvatar id={p} user={user} className="size-8 ring-2 ring-[#060b21]" />
+                        <PersonAvatar
+                          id={p}
+                          user={user}
+                          src={p === thread.created_by ? starterPhoto : undefined}
+                          className="size-8 ring-2 ring-[#060b21]"
+                        />
                       </button>
                     </TooltipTrigger>
                     <TooltipContent
@@ -315,7 +323,12 @@ export function ThreadView({
                         {mine ? null : group.author_kind === "agent" ? (
                           <AgentAvatar className="size-10" />
                         ) : (
-                          <PersonAvatar id={group.author_id} user={user} className="size-10" />
+                          <PersonAvatar
+                            id={group.author_id}
+                            user={user}
+                            src={group.author_id === thread.created_by ? starterPhoto : undefined}
+                            className="size-10"
+                          />
                         )}
                         <div className={cn("flex min-w-0 flex-1 flex-col gap-1", mine ? "items-end" : "items-start")}>
                           <p className={cn("flex items-baseline gap-2 px-1", mine && "flex-row-reverse")}>
