@@ -22,6 +22,24 @@ export async function unreadCounts(): Promise<Record<string, number>> {
   return Object.fromEntries(((data ?? []) as { thread_id: string; unread: number }[]).map((r) => [r.thread_id, Number(r.unread)]));
 }
 
+/** The newest message of each thread, for the sidebar's preview line. Threads not in the last 300 messages are left out. */
+export async function lastMessages(threadIds: string[]): Promise<Record<string, ThreadMessage>> {
+  if (threadIds.length === 0) return {};
+  const { data, error } = await supabase
+    .from("thread_messages")
+    .select("*")
+    .in("thread_id", threadIds)
+    .order("created_at", { ascending: false })
+    .limit(300);
+  if (error) throw error;
+  const latest: Record<string, ThreadMessage> = {};
+  for (const m of (data ?? []) as ThreadMessage[]) {
+    const seen = latest[m.thread_id];
+    if (!seen || m.created_at > seen.created_at) latest[m.thread_id] = m;
+  }
+  return latest;
+}
+
 export async function listMessages(threadId: string): Promise<ThreadMessage[]> {
   const { data, error } = await supabase
     .from("thread_messages")
