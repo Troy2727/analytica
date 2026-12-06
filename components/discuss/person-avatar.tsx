@@ -17,15 +17,20 @@ function portrait(id: string) {
   return `https://randomuser.me/api/portraits/${h % 2 ? "women" : "men"}/${h % 100}.jpg`;
 }
 
+/** Your account photo when you have one, otherwise a portrait photo chosen from the id. */
+export function personPhoto(id: string | null, user: User) {
+  const own = id === user.id ? (user.user_metadata?.avatar_url as string | undefined) : undefined;
+  return own ?? portrait(id ?? "teammate");
+}
+
 /**
  * A person in Discuss: your account photo when you have one, otherwise a portrait photo
  * chosen from their user id. The same id always gives the same photo.
  */
-export function PersonAvatar({ id, user, className }: { id: string | null; user: User; className?: string }) {
-  const own = id === user.id ? (user.user_metadata?.avatar_url as string | undefined) : undefined;
+export function PersonAvatar({ id, user, src, className }: { id: string | null; user: User; src?: string; className?: string }) {
   return (
     <Avatar data-testid="person-avatar" className={cn("ring-2 ring-white/10", className)}>
-      <AvatarImage src={own ?? portrait(id ?? "teammate")} alt="" className="object-cover" />
+      <AvatarImage src={src ?? personPhoto(id, user)} alt="" className="object-cover" />
       <AvatarFallback className="bg-navy-800" />
     </Avatar>
   );
