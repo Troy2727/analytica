@@ -4,7 +4,7 @@ import type { User } from "@supabase/supabase-js";
 import { ChevronDown, Flag, Plus } from "lucide-react";
 import { useState } from "react";
 import { filterThreads, shortAgo, type Thread, type ThreadFilter, totalUnread } from "@/lib/discussions";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PersonAvatar } from "@/components/discuss/person-avatar";
 import { cn } from "@/lib/utils";
 
 const FILTERS: { value: ThreadFilter; label: string }[] = [
@@ -51,8 +51,6 @@ function ThreadRow({
   user: User;
   onSelect: () => void;
 }) {
-  const mine = thread.created_by === user.id;
-  const name = String(user.user_metadata?.full_name ?? "").split(" ")[0] || "You";
   return (
     <li>
       <button
@@ -67,10 +65,7 @@ function ThreadRow({
       >
         {/* Who started it; a flag in the corner when it's about a moment on the chart. */}
         <span className="relative mt-0.5 shrink-0">
-          <Avatar className="size-7">
-            {mine && <AvatarImage src={user.user_metadata?.avatar_url} alt="" />}
-            <AvatarFallback className="bg-navy-800 text-xs text-neutral-200">{(mine ? name : "T").charAt(0)}</AvatarFallback>
-          </Avatar>
+          <PersonAvatar id={thread.created_by} user={user} className="size-7" />
           {(thread.marker_id || thread.anchor_at) && (
             <span className="absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full border border-navy-800 bg-navy-950">
               <Flag className="size-2.5 text-blue-300" aria-hidden />
