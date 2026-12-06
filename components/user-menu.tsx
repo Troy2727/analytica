@@ -2,7 +2,7 @@
 
 import type { User } from "@supabase/supabase-js";
 import { Key, LayoutDashboard, LogOut, MessagesSquare } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +18,7 @@ import { supabase } from "@/lib/supabase";
 /** Avatar button with links to the dashboard, discussions and settings, and sign-out. */
 export default function UserMenu({ user }: { user: User }) {
   const router = useRouter();
+  const pathname = usePathname();
   const firstName = String(user.user_metadata?.full_name ?? "").split(" ")[0] || "User";
   const initial = user.email?.charAt(0).toUpperCase() || "U";
 
@@ -50,7 +51,8 @@ export default function UserMenu({ user }: { user: User }) {
           <LayoutDashboard className="mr-2 h-4 w-4" />
           Dashboard
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => router.push("/discuss")}>
+        {/* On a site page, Discuss is that page's own tab: you stay on the site. */}
+        <DropdownMenuItem onClick={() => router.push(pathname.startsWith("/site/") ? `${pathname}?tab=discuss` : "/discuss")}>
           <MessagesSquare className="mr-2 h-4 w-4" />
           Discuss
         </DropdownMenuItem>

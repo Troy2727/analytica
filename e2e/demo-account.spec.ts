@@ -48,3 +48,26 @@ test("demo account can open settings", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "API Settings" })).toBeVisible({ timeout: 15_000 });
 });
+
+test("the menu's Discuss stays on the site page you're on; from the websites list it opens Discuss", async ({ page }) => {
+  await signIn(page);
+  await page.goto(`/site/${DEMO_SITE}`);
+  await expect(page.getByText(`Analytics for ${DEMO_SITE}`)).toBeVisible({ timeout: 15_000 });
+
+  // On a site page: its own Discuss tab, so going back is one click on another tab.
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Discuss" }).click();
+  await expect(page.getByRole("tab", { name: "Discuss" })).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(new RegExp(`/site/${DEMO_SITE.replace(/\./g, "\.")}`));
+  // Again after leaving the tab: the menu still brings it back.
+  await page.getByRole("tab", { name: "General" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Discuss" }).click();
+  await expect(page.getByRole("tab", { name: "Discuss" })).toHaveAttribute("aria-selected", "true");
+
+  // From the websites list: the Discuss page for all sites.
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Discuss" }).click();
+  await expect(page).toHaveURL(/\/discuss$/);
+});
