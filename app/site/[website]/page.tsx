@@ -2,7 +2,7 @@
 
 import { ArrowUpRightIcon, ChevronRight, RefreshCcw } from "lucide-react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DiscussWorkspace } from "@/components/discuss/discuss-workspace";
 import Loading from "@/components/loading";
@@ -170,6 +170,17 @@ export default function SitePage() {
       setTab("discuss");
     }
   }, []);
+
+  // The account menu's Discuss asks for the Discuss tab (?tab=discuss). The ask is removed from the
+  // address once handled, so asking again after switching tabs works too.
+  const askedTab = useSearchParams().get("tab");
+  useEffect(() => {
+    if (askedTab !== "discuss") return;
+    setTab("discuss");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("tab");
+    window.history.replaceState(null, "", url);
+  }, [askedTab]);
 
   useEffect(() => {
     const result = new URLSearchParams(window.location.search).get("import");
