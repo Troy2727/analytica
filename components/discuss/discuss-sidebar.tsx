@@ -1,8 +1,10 @@
 "use client";
 
+import type { User } from "@supabase/supabase-js";
 import { ChevronDown, Flag, Plus } from "lucide-react";
 import { useState } from "react";
 import { filterThreads, shortAgo, type Thread, type ThreadFilter, totalUnread } from "@/lib/discussions";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
 const FILTERS: { value: ThreadFilter; label: string }[] = [
@@ -38,6 +40,7 @@ function ThreadRow({
   selected,
   showRoom,
   preview,
+  user,
   onSelect,
 }: {
   thread: Thread;
@@ -45,8 +48,11 @@ function ThreadRow({
   selected: boolean;
   showRoom: boolean;
   preview?: string;
+  user: User;
   onSelect: () => void;
 }) {
+  const mine = thread.created_by === user.id;
+  const name = String(user.user_metadata?.full_name ?? "").split(" ")[0] || "You";
   return (
     <li>
       <button
@@ -59,8 +65,17 @@ function ThreadRow({
           selected ? "bg-white/[0.07] ring-1 ring-white/10" : "hover:bg-white/[0.04]"
         )}
       >
-        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border border-navy-800 bg-navy-950/60">
-          {thread.marker_id || thread.anchor_at ? <Flag className="size-3.5 text-blue-300" aria-hidden /> : <RoomIcon domain={thread.domain} />}
+        {/* Who started it; a flag in the corner when it's about a moment on the chart. */}
+        <span className="relative mt-0.5 shrink-0">
+          <Avatar className="size-7">
+            {mine && <AvatarImage src={user.user_metadata?.avatar_url} alt="" />}
+            <AvatarFallback className="bg-navy-800 text-xs text-neutral-200">{(mine ? name : "T").charAt(0)}</AvatarFallback>
+          </Avatar>
+          {(thread.marker_id || thread.anchor_at) && (
+            <span className="absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full border border-navy-800 bg-navy-950">
+              <Flag className="size-2.5 text-blue-300" aria-hidden />
+            </span>
+          )}
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
@@ -88,6 +103,7 @@ export function DiscussSidebar({
   onSelect,
   onNew,
   canCreate,
+  user,
 }: {
   domains: string[];
   threads: Thread[];
@@ -96,6 +112,7 @@ export function DiscussSidebar({
   onSelect: (id: string) => void;
   onNew: () => void;
   canCreate: boolean;
+  user: User;
 }) {
   const [filter, setFilter] = useState<ThreadFilter>("home");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -149,7 +166,7 @@ export function DiscussSidebar({
           ) : (
             <ul className="space-y-0.5">
               {shown.map((t) => (
-                <ThreadRow key={t.id} thread={t} unread={unread[t.id] ?? 0} selected={t.id === selectedId} showRoom onSelect={() => onSelect(t.id)} />
+                <ThreadRow key={t.id} thread={t} unread={unread[t.id] ?? 0} selected={t.id === selectedId} showRoom user={user} onSelect={() => onSelect(t.id)} />
               ))}
             </ul>
           )
@@ -181,6 +198,7 @@ export function DiscussSidebar({
                         unread={unread[t.id] ?? 0}
                         selected={t.id === selectedId}
                         showRoom={false}
+                        user={user}
                         preview={t.anchor_at ? `About ${new Date(t.anchor_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : "General"}
                         onSelect={() => onSelect(t.id)}
                       />
