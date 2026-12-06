@@ -1,7 +1,7 @@
 "use client";
 
 import type { User } from "@supabase/supabase-js";
-import { ArrowLeft, AtSign, Flag, Link2, MessagesSquare, MoreHorizontal, SendHorizontal, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowUp, AtSign, Check, Flag, Link2, MoreHorizontal, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentAvatar, AgentName } from "@/components/discuss/agent-badge";
 import { LiveCard } from "@/components/discuss/live-card";
@@ -32,18 +32,37 @@ import { cn } from "@/lib/utils";
 
 const POLL_MS = 5000;
 const iconButton =
-  "rounded-md p-1.5 text-neutral-400 hover:bg-navy-800 hover:text-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/40";
+  "flex size-9 shrink-0 items-center justify-center rounded-xl text-neutral-400 transition-colors hover:bg-white/[0.06] hover:text-neutral-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50 disabled:pointer-events-none disabled:opacity-40";
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
 const dayAndTime = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const dayKey = (iso: string) => new Date(iso).toDateString();
+/** "Today", "Yesterday", or "Thu, Dec 4" for the divider above each day's messages. */
+function dayLabel(iso: string) {
+  if (isToday(iso)) return "Today";
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (dayKey(iso) === yesterday.toDateString()) return "Yesterday";
+  return new Date(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+}
 
-function Body({ text }: { text: string }) {
+function DayDivider({ iso }: { iso: string }) {
+  return (
+    <div role="separator" aria-label={dayLabel(iso)} className="flex items-center gap-4 py-1">
+      <span className="h-px flex-1 bg-white/[0.07]" />
+      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-500">{dayLabel(iso)}</span>
+      <span className="h-px flex-1 bg-white/[0.07]" />
+    </div>
+  );
+}
+
+function Body({ text, mine }: { text: string; mine?: boolean }) {
   return (
     <>
       {mentionParts(text).map((part, i) =>
         part.mention ? (
-          <span key={i} className="rounded bg-emerald-400/10 px-1 font-medium text-emerald-300 ring-1 ring-emerald-400/20">
+          <span key={i} className={cn("rounded px-1 font-semibold", mine ? "bg-navy-950/20 text-white" : "bg-emerald-400/10 text-emerald-300")}>
             {part.text}
           </span>
         ) : (
@@ -170,22 +189,28 @@ export function ThreadView({
   }
 
   const starter = thread.created_by === user.id ? "You" : "a teammate";
+  // Everyone who has posted here (the starter first), for the avatar stack in the header.
+  const people = [...new Set([thread.created_by, ...(messages ?? []).filter((m) => m.author_kind === "user").map((m) => m.author_id)])].filter(
+    (p): p is string => !!p
+  );
+  const agentJoined = (messages ?? []).some((m) => m.author_kind === "agent");
 
   return (
     <section data-testid="thread-view" aria-label={thread.title} className="flex h-full min-h-0 flex-col">
-      <header className="flex items-start gap-3 border-b border-navy-800 px-4 py-3">
-        <button type="button" onClick={onBack} aria-label="Back to threads" className={cn(iconButton, "md:hidden")}>
-          <ArrowLeft className="size-4" />
+      <header className="flex items-center gap-3 border-b border-white/[0.06] bg-navy-900/30 px-4 py-3.5 md:px-6">
+        <button type="button" onClick={onBack} aria-label="Back to threads" className={cn(iconButton, "-ml-1 md:hidden")}>
+          <ArrowLeft className="size-[18px]" />
         </button>
-        <span className="hidden size-9 shrink-0 items-center justify-center rounded-full border border-navy-800 bg-navy-950/60 md:flex">
-          <MessagesSquare className="size-4 text-blue-300" aria-hidden />
-        </span>
+        <PersonAvatar id={thread.created_by} user={user} className="hidden size-11 shrink-0 md:flex" />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate font-semibold text-white">{thread.title}</h2>
-          <p data-testid="thread-started" className="flex flex-wrap items-center gap-x-1 text-xs text-neutral-400">
+          <h2 className="truncate text-[17px] font-semibold tracking-tight text-white">{thread.title}</h2>
+          <p data-testid="thread-started" className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-neutral-400">
             <span className="truncate">{thread.domain}</span>
-            <span aria-hidden>·</span>
-            <span>
+            {/* Phones keep one line: the site and the moment; "Started by" shows from sm up. */}
+            <span aria-hidden className="hidden sm:inline">
+              ·
+            </span>
+            <span className="hidden sm:inline">
               Started by {starter} {isToday(thread.created_at) ? `at ${clock(thread.created_at)}` : `on ${dayAndTime(thread.created_at)}`}
             </span>
             {thread.anchor_at && (
@@ -199,8 +224,20 @@ export function ThreadView({
             )}
           </p>
         </div>
+        <div data-testid="thread-people" className="mr-2 hidden items-center gap-2 lg:flex">
+          <div className="flex -space-x-2">
+            {people.slice(0, 4).map((p) => (
+              <PersonAvatar key={p} id={p} user={user} className="size-7 ring-2 ring-[#060b21]" />
+            ))}
+            {agentJoined && <AgentAvatar className="size-7 ring-2 ring-[#060b21]" />}
+          </div>
+          <span className="whitespace-nowrap text-xs text-neutral-400">
+            {people.length} {people.length === 1 ? "person" : "people"}
+            {agentJoined ? " + agent" : ""}
+          </span>
+        </div>
         <button type="button" onClick={copyLink} aria-label="Copy link to thread" className={iconButton}>
-          <Link2 className="size-4" />
+          {copied ? <Check className="size-[18px] text-emerald-300" /> : <Link2 className="size-[18px]" />}
         </button>
         <span role="status" className="sr-only">
           {copied ? "Link copied" : ""}
@@ -208,7 +245,7 @@ export function ThreadView({
         {canDelete && (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label="Thread options" className={iconButton}>
-              <MoreHorizontal className="size-4" />
+              <MoreHorizontal className="size-[18px]" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="border-navy-800 bg-navy-900 text-neutral-100">
               <DropdownMenuItem onClick={() => setConfirmDelete(true)} className="text-rose-300">
@@ -220,11 +257,11 @@ export function ThreadView({
       </header>
 
       {messages === null || messages.length === 0 ? (
-        <div className="min-h-0 flex-1 px-4 py-4">
+        <div className="min-h-0 flex-1 px-4 py-5 md:px-6">
           {messages === null ? (
             <p className="text-sm text-neutral-500">Loading messages…</p>
           ) : (
-            <p className="rounded-lg border border-dashed border-navy-800 p-4 text-sm text-neutral-400">
+            <p className="rounded-2xl border border-dashed border-white/10 p-4 text-sm text-neutral-400">
               No messages yet. Say what you noticed, or ask <span className="text-emerald-300">@{AGENT_NAME}</span> for the numbers.
             </p>
           )}
@@ -232,51 +269,79 @@ export function ThreadView({
       ) : (
         <MessageScrollerProvider autoScroll defaultScrollPosition="end">
           <MessageScroller className="flex-1">
-            <MessageScrollerViewport className="px-4 py-4">
-              <MessageScrollerContent className="gap-5">
-                {groupMessages(messages).map((group) => (
-                  <MessageScrollerItem key={group.key} messageId={group.key}>
-                    <article data-testid="message-group" className="flex gap-3">
-                      {group.author_kind === "agent" ? (
-                        <AgentAvatar />
-                      ) : (
-                        <PersonAvatar id={group.author_id} user={user} className="size-8" />
-                      )}
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <p className="flex items-baseline gap-2">
-                          {group.author_kind === "agent" ? (
-                            <AgentName />
-                          ) : (
-                            <span className="text-sm font-semibold text-white">{group.author_id === user.id ? "You" : "Teammate"}</span>
-                          )}
-                          <time dateTime={group.at} className="text-xs text-neutral-500">
-                            {clock(group.at)}
-                          </time>
-                        </p>
-                        {group.messages.map((m) => (
-                          <div key={m.id}>
-                            <p
-                              data-testid="message"
-                              className={cn(
-                                "w-fit max-w-full whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm px-3 py-2 text-sm text-neutral-100",
-                                m.author_kind === "agent" ? "bg-emerald-400/5 ring-1 ring-emerald-400/15" : "bg-white/5 ring-1 ring-white/10"
+            <MessageScrollerViewport className="px-4 py-5 [scrollbar-color:theme(colors.navy.700)_transparent] [scrollbar-width:thin] md:px-6">
+              <MessageScrollerContent className="gap-4">
+                {groupMessages(messages).map((group, i, groups) => {
+                  const mine = group.author_kind === "user" && group.author_id === user.id;
+                  const newDay = i === 0 || dayKey(groups[i - 1].at) !== dayKey(group.at);
+                  return (
+                    <MessageScrollerItem key={group.key} messageId={group.key}>
+                      {newDay && <DayDivider iso={group.at} />}
+                      <article
+                        data-testid="message-group"
+                        className={cn(
+                          "flex gap-3 motion-safe:duration-300 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2",
+                          newDay && "mt-4",
+                          mine && "flex-row-reverse"
+                        )}
+                      >
+                        {mine ? null : group.author_kind === "agent" ? (
+                          <AgentAvatar className="size-10" />
+                        ) : (
+                          <PersonAvatar id={group.author_id} user={user} className="size-10" />
+                        )}
+                        <div className={cn("flex min-w-0 flex-1 flex-col gap-1", mine ? "items-end" : "items-start")}>
+                          <p className={cn("flex items-baseline gap-2 px-1", mine && "flex-row-reverse")}>
+                            {group.author_kind === "agent" ? (
+                              <AgentName />
+                            ) : (
+                              <span className="text-sm font-semibold text-white">{mine ? "You" : "Teammate"}</span>
+                            )}
+                            <time dateTime={group.at} className="text-[11px] tabular-nums text-neutral-500">
+                              {clock(group.at)}
+                            </time>
+                          </p>
+                          {group.messages.map((m) => (
+                            <div key={m.id} className={cn("flex w-full flex-col", mine ? "items-end" : "items-start")}>
+                              <p
+                                data-testid="message"
+                                className={cn(
+                                  "w-fit max-w-[min(36rem,85%)] whitespace-pre-wrap break-words px-4 py-2.5 text-[15px] leading-relaxed",
+                                  mine
+                                    ? "rounded-2xl rounded-tr-md bg-gradient-to-br from-emerald-400 to-emerald-500 font-medium text-navy-950 shadow-lg shadow-emerald-500/10"
+                                    : m.author_kind === "agent"
+                                      ? "rounded-2xl rounded-tl-md bg-emerald-400/[0.07] text-neutral-100 ring-1 ring-inset ring-emerald-400/15"
+                                      : "rounded-2xl rounded-tl-md bg-navy-800/90 text-neutral-100"
+                                )}
+                              >
+                                <Body text={m.body} mine={mine} />
+                              </p>
+                              {m.card && (
+                                <div className="w-full max-w-xl">
+                                  <LiveCard domain={thread.domain} card={m.card} />
+                                </div>
                               )}
-                            >
-                              <Body text={m.body} />
-                            </p>
-                            {m.card && <LiveCard domain={thread.domain} card={m.card} />}
-                          </div>
-                        ))}
-                      </div>
-                    </article>
-                  </MessageScrollerItem>
-                ))}
+                            </div>
+                          ))}
+                        </div>
+                      </article>
+                    </MessageScrollerItem>
+                  );
+                })}
                 {agentWorking && (
                   <MessageScrollerItem messageId="agent-working">
-                    <p data-testid="agent-working" className="flex items-center gap-3 text-sm text-neutral-400">
-                      <AgentAvatar working />
-                      {AGENT_NAME} is looking at your data…
-                    </p>
+                    <div data-testid="agent-working" className="flex items-end gap-3 motion-safe:animate-in motion-safe:fade-in">
+                      <AgentAvatar working className="size-10" />
+                      <div className="flex flex-col gap-1">
+                        <span className="px-1 text-xs text-neutral-400">{AGENT_NAME} is looking at your data…</span>
+                        {/* Typing bubble: three dots that bounce one after another. */}
+                        <span aria-hidden className="flex w-fit items-center gap-1 rounded-2xl rounded-tl-md bg-emerald-400/[0.07] px-4 py-3 ring-1 ring-inset ring-emerald-400/15">
+                          {[0, 150, 300].map((delay) => (
+                            <span key={delay} className="size-1.5 rounded-full bg-emerald-300 motion-safe:animate-bounce" style={{ animationDelay: `${delay}ms` }} />
+                          ))}
+                        </span>
+                      </div>
+                    </div>
                   </MessageScrollerItem>
                 )}
               </MessageScrollerContent>
@@ -288,28 +353,31 @@ export function ThreadView({
       )}
 
       <form
-        className="border-t border-navy-800 p-3"
+        className="px-4 pb-4 pt-2 md:px-6 md:pb-5"
         onSubmit={(e) => {
           e.preventDefault();
           send();
         }}
       >
         {error && (
-          <p role="alert" className="mb-2 text-sm text-red-300">
+          <p role="alert" className="mb-2 px-1 text-sm text-red-300">
             {error}
           </p>
         )}
-        <div className="rounded-xl border border-navy-800 bg-navy-950/60 focus-within:border-blue-400/40 focus-within:ring-1 focus-within:ring-blue-400/30">
+        <div className="flex items-end gap-1 rounded-2xl bg-navy-900/80 p-1.5 ring-1 ring-inset ring-white/[0.07] transition-shadow focus-within:ring-2 focus-within:ring-emerald-400/40">
+          <button type="button" onClick={mention} disabled={sending} aria-label={`Mention @${AGENT_NAME}`} className={iconButton}>
+            <AtSign className="size-[18px]" />
+          </button>
           <label htmlFor="thread-message" className="sr-only">
             Message
           </label>
           <textarea
             id="thread-message"
             ref={inputRef}
-            rows={2}
+            rows={1}
             value={draft}
             disabled={sending}
-            placeholder="Message…"
+            placeholder={`Message ${thread.title}`}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -317,21 +385,16 @@ export function ThreadView({
                 send();
               }
             }}
-            className="block w-full resize-none bg-transparent px-3 pt-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:outline-none disabled:cursor-not-allowed"
+            className="block max-h-40 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-[15px] leading-5 text-neutral-100 [field-sizing:content] placeholder:text-neutral-500 focus:outline-none disabled:cursor-not-allowed"
           />
-          <div className="flex items-center justify-between px-2 pb-2">
-            <button type="button" onClick={mention} disabled={sending} aria-label={`Mention @${AGENT_NAME}`} className={iconButton}>
-              <AtSign className="size-4" />
-            </button>
-            <button
-              type="submit"
-              disabled={sending || !draft.trim()}
-              aria-label="Send message"
-              className="inline-flex size-8 items-center justify-center rounded-lg bg-gradient-to-r from-blue-400 to-emerald-400 text-navy-950 transition-opacity hover:opacity-90 disabled:opacity-30"
-            >
-              <SendHorizontal className="size-4" />
-            </button>
-          </div>
+          <button
+            type="submit"
+            disabled={sending || !draft.trim()}
+            aria-label="Send message"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-400 text-navy-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 disabled:bg-white/[0.08] disabled:text-neutral-500 disabled:shadow-none"
+          >
+            <ArrowUp className="size-[18px]" strokeWidth={2.5} />
+          </button>
         </div>
       </form>
 

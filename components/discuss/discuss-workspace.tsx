@@ -9,8 +9,8 @@ import { Panel } from "@/components/site/panel";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { createThread, listThreads, unreadCounts } from "@/lib/discussions-client";
-import { parseTitle, type Thread, TITLE_MAX } from "@/lib/discussions";
+import { createThread, lastMessages, listThreads, unreadCounts } from "@/lib/discussions-client";
+import { parseTitle, type Thread, type ThreadMessage, TITLE_MAX } from "@/lib/discussions";
 import { isMissingTable } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
@@ -124,6 +124,7 @@ export function DiscussWorkspace({
 }) {
   const [threads, setThreads] = useState<Thread[] | null>(null);
   const [unread, setUnread] = useState<Record<string, number>>({});
+  const [last, setLast] = useState<Record<string, ThreadMessage>>({});
   const [selectedId, setSelectedId] = useState<string | null>(initialThreadId);
   const [creating, setCreating] = useState(false);
   const [missing, setMissing] = useState(false);
@@ -139,6 +140,10 @@ export function DiscussWorkspace({
       if (call !== latest.current) return;
       setThreads(rows);
       setUnread(counts);
+      // Previews are extra: without them the rows show what the thread is about.
+      lastMessages(rows.map((t) => t.id))
+        .then((byThread) => call === latest.current && setLast(byThread))
+        .catch(() => undefined);
     } catch (error) {
       if (isMissingTable(error)) setMissing(true);
       setThreads((shown) => shown ?? []);
@@ -191,8 +196,15 @@ export function DiscussWorkspace({
   }
 
   return (
-    <Panel data-testid="discuss-workspace" className={cn("grid h-[calc(100dvh-14rem)] min-h-[520px] grid-cols-1 overflow-hidden md:grid-cols-[300px_1fr]", className)}>
-      <div className={cn("min-h-0 border-navy-800 md:block md:border-r", selected ? "hidden" : "block")}>
+    <Panel
+      data-testid="discuss-workspace"
+      className={cn(
+        "grid h-[calc(100dvh-14rem)] min-h-[520px] grid-cols-1 overflow-hidden md:grid-cols-[320px_1fr] lg:grid-cols-[360px_1fr]",
+        // Solid layers instead of the glass gradient: a lighter list beside a deeper conversation.
+        "rounded-2xl bg-none bg-[#060b21] shadow-2xl shadow-black/40",
+        className
+      )}>
+      <div className={cn("min-h-0 border-white/[0.06] md:block md:border-r", selected ? "hidden" : "block")}>
         {threads === null ? (
           <p className="p-4 text-sm text-neutral-500">Loading threads…</p>
         ) : (
@@ -200,6 +212,7 @@ export function DiscussWorkspace({
             domains={domains}
             threads={threads}
             unread={unread}
+            last={last}
             selectedId={selectedId}
             onSelect={select}
             onNew={() => setCreating(true)}
@@ -223,11 +236,12 @@ export function DiscussWorkspace({
             }}
           />
         ) : (
-          <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-            <span className="flex size-12 items-center justify-center rounded-2xl border border-navy-800 bg-navy-950/60">
-              <MessagesSquare className="size-6 text-blue-300" aria-hidden />
+          <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
+            <span className="relative flex size-16 items-center justify-center rounded-3xl bg-gradient-to-br from-blue-500 to-emerald-400 shadow-2xl shadow-emerald-500/20">
+              <MessagesSquare className="size-7 text-navy-950" aria-hidden />
             </span>
-            <p className="max-w-sm text-sm text-neutral-400">
+            <h2 className="text-lg font-semibold tracking-tight text-white">Pick a thread</h2>
+            <p className="-mt-2 max-w-sm text-sm leading-relaxed text-neutral-400">
               Pick a thread, or start one. Mention <span className="text-emerald-300">@Analytica</span> in a message and it answers with live numbers for that moment.
             </p>
             {canCreate && (

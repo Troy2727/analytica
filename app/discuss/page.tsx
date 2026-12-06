@@ -53,19 +53,16 @@ export default function DiscussPage() {
   if (!user || !domains) return <Loading text="Getting your threads..." />;
 
   return (
-    <main className="min-h-screen px-4 py-4 sm:py-8">
+    <main className="min-h-screen px-4 py-4">
       <div className="mx-auto max-w-7xl space-y-4">
-        {/* Phones skip the intro: the panel has its own "Discuss" title and needs the height. */}
-        <header className="hidden space-y-1 sm:block">
-          <h1 className="text-xl font-bold tracking-tight text-white md:text-2xl">Discuss</h1>
-          <p className="text-sm text-neutral-300">One room per site. Talk about a moment on the chart and ask @Analytica for the numbers.</p>
-        </header>
+        {/* The workspace is the page, like a messenger app: the title is for screen readers only. */}
+        <h1 className="sr-only">Discuss</h1>
         {notice && (
           <p role="status" className="rounded-lg border border-navy-800 bg-navy-900/40 px-3 py-2 text-sm text-neutral-300">
             {notice}
           </p>
         )}
-        <DiscussWorkspace user={user} domains={domains} initialThreadId={threadId} />
+        <DiscussWorkspace user={user} domains={domains} initialThreadId={threadId} className="h-[calc(100dvh-8.5rem)] min-h-[560px]" />
       </div>
     </main>
   );
