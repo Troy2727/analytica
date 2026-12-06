@@ -322,6 +322,24 @@ test.describe("discuss page", () => {
     expect(new Set(faces).size).toBe(2);
   });
 
+  test("P9 two teammates talking have different bubble colors", async ({ page }) => {
+    await script(page);
+    const id = seedThreads()[0].id;
+    const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    const say = (n: number, who: string): ThreadMessage => ({ id: `t-${n}`, thread_id: id, author_kind: "user", author_id: who, body: `${who} says ${n}`, card: null, created_at: at(60 - n * 10) });
+    const rows = [say(1, "maya"), say(2, "lucia"), say(3, "maya"), say(4, "lucia")];
+    await page.route("**/rest/v1/thread_messages*", (route) => (route.request().method() === "GET" ? json(route, rows) : route.fallback()));
+    await signIn(page);
+    await page.goto(`/discuss?thread=${id}`, { waitUntil: "domcontentloaded" });
+
+    const thread = page.getByTestId("thread-view");
+    await expect(thread.getByTestId("message")).toHaveCount(4, { timeout: 20_000 });
+    const look = (text: string) => thread.getByTestId("message").filter({ hasText: text }).evaluate((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`);
+    expect(await look("maya says 1")).toBe(await look("maya says 3")); // one person keeps one color
+    expect(await look("lucia says 2")).toBe(await look("lucia says 4"));
+    expect(await look("maya says 1")).not.toBe(await look("lucia says 2")); // two people, two colors
+  });
+
   test("P6 reading back isn't interrupted by new messages; the arrow brings you to the latest", async ({ page }) => {
     await script(page);
     const id = seedThreads()[0].id;
