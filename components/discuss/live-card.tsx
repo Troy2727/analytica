@@ -12,6 +12,21 @@ import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
 const ROW_LIMIT = 10_000;
+const PAGE = 1_000; // the API returns at most this many rows per request
+
+/** Rows of a query, a page at a time, up to ROW_LIMIT. The first page also carries the exact count. */
+async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown; count?: number | null }>) {
+  const rows: T[] = [];
+  let count: number | null = null;
+  for (let from = 0; from < ROW_LIMIT; from += PAGE) {
+    const res = await page(from, from + PAGE - 1);
+    if (res.error) return { rows, count, error: res.error };
+    if (from === 0) count = res.count ?? null;
+    rows.push(...(res.data ?? []));
+    if ((res.data ?? []).length < PAGE) break;
+  }
+  return { rows, count, error: null };
+}
 
 /** Every number on the card, read live under the owner's row-level security. */
 async function loadStats(domain: string, card: CardWindow): Promise<CardStats> {
@@ -19,22 +34,29 @@ async function loadStats(domain: string, card: CardWindow): Promise<CardStats> {
   const iso = (ms: number) => new Date(ms).toISOString();
   const prev = dayBefore(range);
   const [views, previous, visits, errors, checks] = await Promise.all([
-    supabase.from("page_views").select("created_at").eq("domain", domain).gte("created_at", iso(range.from)).lt("created_at", iso(range.to)).limit(ROW_LIMIT),
+    allRows<{ created_at: string }>((a, b) =>
+      supabase.from("page_views").select("created_at", { count: "exact" }).eq("domain", domain).gte("created_at", iso(range.from)).lt("created_at", iso(range.to)).order("created_at").range(a, b)
+    ),
     supabase.from("page_views").select("id", { count: "exact", head: true }).eq("domain", domain).gte("created_at", iso(prev.from)).lt("created_at", iso(prev.to)),
-    supabase.from("visits").select("source").eq("website_id", domain).gte("created_at", iso(range.from)).lt("created_at", iso(range.to)).limit(ROW_LIMIT),
+    allRows<{ source: string | null }>((a, b) =>
+      supabase.from("visits").select("source").eq("website_id", domain).gte("created_at", iso(range.from)).lt("created_at", iso(range.to)).order("created_at").range(a, b)
+    ),
     supabase.from("js_errors").select("id", { count: "exact", head: true }).eq("domain", domain).gte("created_at", iso(range.from)).lt("created_at", iso(range.to)),
-    supabase.from("uptime_checks").select("ok").eq("domain", domain).gte("checked_at", iso(range.from)).lt("checked_at", iso(range.to)).limit(ROW_LIMIT),
+    allRows<{ ok: boolean }>((a, b) =>
+      supabase.from("uptime_checks").select("ok").eq("domain", domain).gte("checked_at", iso(range.from)).lt("checked_at", iso(range.to)).order("checked_at").range(a, b)
+    ),
   ]);
   const failed = [views, previous, visits].find((r) => r.error);
   if (failed?.error) throw failed.error;
   return summarizeCard(
     {
-      views: (views.data ?? []).map((r) => r.created_at as string),
+      views: views.rows.map((r) => r.created_at),
+      viewCount: views.count ?? undefined,
       previousViews: previous.count ?? 0,
-      sources: (visits.data ?? []).map((r) => r.source as string | null),
+      sources: visits.rows.map((r) => r.source),
       // A site without error tracking or uptime checks just shows a dash.
       errors: errors.error ? 0 : (errors.count ?? 0),
-      checks: checks.error ? [] : (checks.data ?? []).map((r) => Boolean(r.ok)),
+      checks: checks.error ? [] : checks.rows.map((r) => Boolean(r.ok)),
     },
     range
   );

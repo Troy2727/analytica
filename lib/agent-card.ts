@@ -18,6 +18,8 @@ export const dayBefore = ({ from, to }: { from: number; to: number }) => ({ from
 export interface CardInput {
   /** Page view times inside the window. */
   views: string[];
+  /** Exact page views in the window, when `views` may be a capped sample. */
+  viewCount?: number;
   previousViews: number;
   /** Visit sources inside the window (null = direct). */
   sources: (string | null)[];
@@ -39,7 +41,7 @@ export interface CardStats {
 }
 
 export function summarizeCard(input: CardInput, range: { from: number; to: number }): CardStats {
-  const views = input.views.length;
+  const views = input.viewCount ?? input.views.length;
   const change = input.previousViews > 0 ? Math.round(((views - input.previousViews) / input.previousViews) * 100) : null;
 
   const tally = new Map<string, number>();

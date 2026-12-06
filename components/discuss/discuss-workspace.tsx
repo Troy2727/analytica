@@ -2,7 +2,7 @@
 
 import type { User } from "@supabase/supabase-js";
 import { MessagesSquare } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DiscussSidebar } from "@/components/discuss/discuss-sidebar";
 import { ThreadView } from "@/components/discuss/thread-view";
 import { Panel } from "@/components/site/panel";
@@ -15,6 +15,8 @@ import { isMissingTable } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
 const DEMO_SITE = "analytica-phi.vercel.app";
+// Its password is public, so it can read the demo site's threads but not write.
+const DEMO_ACCOUNT = "demo@example.com";
 const inputClass = "border-navy-800 bg-navy-950/60 text-neutral-100 placeholder:text-neutral-600";
 const glassButton = "border-navy-800 bg-navy-900/20 text-neutral-100 backdrop-blur-sm hover:bg-navy-900/80";
 
@@ -29,9 +31,8 @@ function NewThreadDialog({
   onOpenChange: (open: boolean) => void;
   onCreated: (thread: Thread) => void;
 }) {
-  const writable = domains.filter((d) => d !== DEMO_SITE);
   const [title, setTitle] = useState("");
-  const [domain, setDomain] = useState(writable[0] ?? "");
+  const [domain, setDomain] = useState(domains[0] ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -39,7 +40,7 @@ function NewThreadDialog({
     if (open) {
       setTitle("");
       setError(null);
-      setDomain((d) => (writable.includes(d) ? d : (writable[0] ?? "")));
+      setDomain((d) => (domains.includes(d) ? d : (domains[0] ?? "")));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -72,13 +73,13 @@ function NewThreadDialog({
             </label>
             <Input id="thread-title" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} placeholder="Why did signups drop on Tuesday?" className={inputClass} />
           </div>
-          {writable.length > 1 && (
+          {domains.length > 1 && (
             <div className="space-y-1">
               <label htmlFor="thread-room" className="text-sm font-medium">
                 Site
               </label>
               <select id="thread-room" value={domain} onChange={(e) => setDomain(e.target.value)} className={`h-9 w-full rounded-md border px-3 text-sm ${inputClass}`}>
-                {writable.map((d) => (
+                {domains.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>
@@ -128,9 +129,14 @@ export function DiscussWorkspace({
   const [missing, setMissing] = useState(false);
   const domainKey = domains.join("\n");
 
+  // Loads can overlap (a marker's new thread reloads the list while the first load is out):
+  // only the latest one may set the list, or an older answer hides the new thread.
+  const latest = useRef(0);
   const refresh = useCallback(async () => {
+    const call = ++latest.current;
     try {
       const [rows, counts] = await Promise.all([listThreads(domainKey ? domainKey.split("\n") : []), unreadCounts()]);
+      if (call !== latest.current) return;
       setThreads(rows);
       setUnread(counts);
     } catch (error) {
@@ -165,7 +171,9 @@ export function DiscussWorkspace({
   }, [threads, selectedId, select]);
 
   const selected = threads?.find((t) => t.id === selectedId) ?? null;
-  const canCreate = domains.some((d) => d !== DEMO_SITE);
+  const isDemo = user.email === DEMO_ACCOUNT;
+  const writable = isDemo ? domains.filter((d) => d !== DEMO_SITE) : domains;
+  const canCreate = writable.length > 0;
 
   if (missing) {
     return (
@@ -197,7 +205,7 @@ export function DiscussWorkspace({
             key={selected.id}
             thread={selected}
             user={user}
-            readOnly={selected.domain === DEMO_SITE}
+            readOnly={isDemo && selected.domain === DEMO_SITE}
             onBack={() => select(null)}
             onChanged={refresh}
             onDeleted={() => {
@@ -223,7 +231,7 @@ export function DiscussWorkspace({
       </div>
       <NewThreadDialog
         open={creating}
-        domains={domains}
+        domains={writable}
         onOpenChange={setCreating}
         onCreated={(thread) => {
           setThreads((rows) => [thread, ...(rows ?? [])]);
