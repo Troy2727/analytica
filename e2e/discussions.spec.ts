@@ -348,4 +348,15 @@ test.describe("discuss page", () => {
     await expect.poll(() => writes.find((w) => w.table === "thread_messages")?.body).toMatchObject({ body: "Hello from the demo" });
     await expect(thread.getByRole("button", { name: "Thread options" })).toHaveCount(0);
   });
+
+  test("P7 hovering a photo in the thread header says who it is", async ({ page, isMobile }) => {
+    test.skip(isMobile, "the people in the header show on wide screens only");
+    await script(page);
+    await signIn(page);
+    await page.goto("/discuss?thread=11111111-1111-4111-8111-111111111111", { waitUntil: "domcontentloaded" });
+    const people = page.getByTestId("thread-people");
+    await expect(people).toContainText("1 person + agent", { timeout: 20_000 });
+    await people.getByRole("button", { name: "You, started this thread" }).hover();
+    await expect(page.getByRole("tooltip")).toContainText("Started this thread");
+  });
 });
