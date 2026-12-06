@@ -17,6 +17,15 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+  useMessageScroller,
+} from "@/components/ui/message-scroller";
 import { askAgent, deleteThread, listMessages, markRead, postMessage } from "@/lib/discussions-client";
 import { AGENT_NAME, groupMessages, mentionParts, mentionsAgent, parseBody, type Thread, type ThreadMessage } from "@/lib/discussions";
 import { cn } from "@/lib/utils";
@@ -45,6 +54,18 @@ function Body({ text }: { text: string }) {
   );
 }
 
+/** Inside the scroller: your own new message always brings the view down to it, even when you had scrolled back. */
+function FollowOwnMessage({ sent }: { sent: number }) {
+  const { scrollToEnd } = useMessageScroller();
+  const last = useRef(sent);
+  useEffect(() => {
+    if (sent === last.current) return;
+    last.current = sent;
+    scrollToEnd();
+  }, [sent, scrollToEnd]);
+  return null;
+}
+
 /** One thread: who started it and when, the messages grouped by author, and the composer. New messages are polled. */
 export function ThreadView({
   thread,
@@ -70,8 +91,8 @@ export function ThreadView({
   const [agentWorking, setAgentWorking] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sentCount, setSentCount] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const endRef = useRef<HTMLDivElement>(null);
   const seen = useRef(0);
 
   const load = useCallback(async () => {
@@ -97,10 +118,6 @@ export function ThreadView({
     return () => clearInterval(timer);
   }, [load]);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages?.length, agentWorking]);
-
   async function send() {
     const parsed = parseBody(draft);
     if (!parsed.ok) return setError(parsed.error);
@@ -109,6 +126,7 @@ export function ThreadView({
     try {
       const sent = await postMessage(thread.id, user.id, parsed.value);
       setMessages((rows) => [...(rows ?? []), sent]);
+      setSentCount((n) => n + 1);
       setDraft("");
       onChanged();
       if (mentionsAgent(parsed.value)) {
@@ -200,58 +218,73 @@ export function ThreadView({
         )}
       </header>
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4" aria-live="polite">
-        {messages === null ? (
-          <p className="text-sm text-neutral-500">Loading messages…</p>
-        ) : messages.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-navy-800 p-4 text-sm text-neutral-400">
-            No messages yet. Say what you noticed, or ask <span className="text-emerald-300">@{AGENT_NAME}</span> for the numbers.
-          </p>
-        ) : (
-          groupMessages(messages).map((group) => (
-            <article key={group.key} data-testid="message-group" className="flex gap-3">
-              {group.author_kind === "agent" ? (
-                <AgentAvatar />
-              ) : (
-                <PersonAvatar id={group.author_id} user={user} className="size-8" />
-              )}
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <p className="flex items-baseline gap-2">
-                  {group.author_kind === "agent" ? (
-                    <AgentName />
-                  ) : (
-                    <span className="text-sm font-semibold text-white">{group.author_id === user.id ? "You" : "Teammate"}</span>
-                  )}
-                  <time dateTime={group.at} className="text-xs text-neutral-500">
-                    {clock(group.at)}
-                  </time>
-                </p>
-                {group.messages.map((m) => (
-                  <div key={m.id}>
-                    <p
-                      data-testid="message"
-                      className={cn(
-                        "w-fit max-w-full whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm px-3 py-2 text-sm text-neutral-100",
-                        m.author_kind === "agent" ? "bg-emerald-400/5 ring-1 ring-emerald-400/15" : "bg-white/5 ring-1 ring-white/10"
+      {messages === null || messages.length === 0 ? (
+        <div className="min-h-0 flex-1 px-4 py-4">
+          {messages === null ? (
+            <p className="text-sm text-neutral-500">Loading messages…</p>
+          ) : (
+            <p className="rounded-lg border border-dashed border-navy-800 p-4 text-sm text-neutral-400">
+              No messages yet. Say what you noticed, or ask <span className="text-emerald-300">@{AGENT_NAME}</span> for the numbers.
+            </p>
+          )}
+        </div>
+      ) : (
+        <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+          <MessageScroller className="flex-1">
+            <MessageScrollerViewport className="px-4 py-4">
+              <MessageScrollerContent className="gap-5">
+                {groupMessages(messages).map((group) => (
+                  <MessageScrollerItem key={group.key} messageId={group.key}>
+                    <article data-testid="message-group" className="flex gap-3">
+                      {group.author_kind === "agent" ? (
+                        <AgentAvatar />
+                      ) : (
+                        <PersonAvatar id={group.author_id} user={user} className="size-8" />
                       )}
-                    >
-                      <Body text={m.body} />
-                    </p>
-                    {m.card && <LiveCard domain={thread.domain} card={m.card} />}
-                  </div>
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <p className="flex items-baseline gap-2">
+                          {group.author_kind === "agent" ? (
+                            <AgentName />
+                          ) : (
+                            <span className="text-sm font-semibold text-white">{group.author_id === user.id ? "You" : "Teammate"}</span>
+                          )}
+                          <time dateTime={group.at} className="text-xs text-neutral-500">
+                            {clock(group.at)}
+                          </time>
+                        </p>
+                        {group.messages.map((m) => (
+                          <div key={m.id}>
+                            <p
+                              data-testid="message"
+                              className={cn(
+                                "w-fit max-w-full whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm px-3 py-2 text-sm text-neutral-100",
+                                m.author_kind === "agent" ? "bg-emerald-400/5 ring-1 ring-emerald-400/15" : "bg-white/5 ring-1 ring-white/10"
+                              )}
+                            >
+                              <Body text={m.body} />
+                            </p>
+                            {m.card && <LiveCard domain={thread.domain} card={m.card} />}
+                          </div>
+                        ))}
+                      </div>
+                    </article>
+                  </MessageScrollerItem>
                 ))}
-              </div>
-            </article>
-          ))
-        )}
-        {agentWorking && (
-          <p data-testid="agent-working" className="flex items-center gap-3 text-sm text-neutral-400">
-            <AgentAvatar working />
-            {AGENT_NAME} is looking at your data…
-          </p>
-        )}
-        <div ref={endRef} />
-      </div>
+                {agentWorking && (
+                  <MessageScrollerItem messageId="agent-working">
+                    <p data-testid="agent-working" className="flex items-center gap-3 text-sm text-neutral-400">
+                      <AgentAvatar working />
+                      {AGENT_NAME} is looking at your data…
+                    </p>
+                  </MessageScrollerItem>
+                )}
+              </MessageScrollerContent>
+            </MessageScrollerViewport>
+            <MessageScrollerButton />
+          </MessageScroller>
+          <FollowOwnMessage sent={sentCount} />
+        </MessageScrollerProvider>
+      )}
 
       <form
         className="border-t border-navy-800 p-3"
