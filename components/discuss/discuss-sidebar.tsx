@@ -73,14 +73,6 @@ function ThreadRow({
             : "hover:bg-blue-500/10"
         )}
       >
-        {/* The open thread gets an emerald bar on its left edge. */}
-        <span
-          aria-hidden
-          className={cn(
-            "absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-emerald-400 transition-opacity duration-150",
-            selected ? "opacity-100" : "opacity-0"
-          )}
-        />
         {/* The thread's own face, the same one its starter has inside the thread;
             a flag in the corner when it's about a moment on the chart. */}
         <span className="relative shrink-0">
