@@ -302,6 +302,39 @@ test.describe("discuss page", () => {
     }
   });
 
+  test("P6 reading back isn't interrupted by new messages; the arrow brings you to the latest", async ({ page }) => {
+    await script(page);
+    const id = seedThreads()[0].id;
+    const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    const say = (n: number, min: number): ThreadMessage => ({ id: `long-${n}`, thread_id: id, author_kind: "user", author_id: "teammate", body: `Message ${n}`, card: null, created_at: at(min) });
+    const rows = Array.from({ length: 30 }, (_, i) => say(i + 1, 300 - i * 6));
+    // Registered after script(), so it answers first: a long thread that a teammate keeps adding to.
+    await page.route("**/rest/v1/thread_messages*", (route) => (route.request().method() === "GET" ? json(route, rows) : route.fallback()));
+    await signIn(page);
+    await page.goto(`/discuss?thread=${id}`, { waitUntil: "domcontentloaded" });
+
+    const thread = page.getByTestId("thread-view");
+    const viewport = thread.getByRole("region", { name: "Messages" });
+    const latest = thread.getByRole("button", { name: "Scroll to latest" });
+    await expect(thread.getByText("Message 30", { exact: true })).toBeInViewport({ timeout: 20_000 });
+
+    // Reading back (a real scroll key; code-driven scrolls don't count as the reader leaving the bottom):
+    // the next poll brings a new message and the view stays where the reader is.
+    await viewport.focus();
+    await page.keyboard.press("Home");
+    await expect.poll(() => viewport.evaluate((el) => el.scrollTop)).toBeLessThan(50);
+    rows.push(say(31, 1));
+    await expect(thread.getByText("Message 31", { exact: true })).toBeAttached({ timeout: 15_000 });
+    await page.waitForTimeout(500);
+    expect(await viewport.evaluate((el) => el.scrollTop)).toBeLessThan(50);
+
+    // The arrow takes the reader to the latest message, and from there new ones are followed.
+    await latest.click();
+    await expect(thread.getByText("Message 31", { exact: true })).toBeInViewport();
+    rows.push(say(32, 0));
+    await expect(thread.getByText("Message 32", { exact: true })).toBeInViewport({ timeout: 15_000 });
+  });
+
   test("P3 the demo account can post on the demo site but not delete its threads", async ({ page }) => {
     const threads = seedThreads().map((t) => ({ ...t, domain: "analytica-phi.vercel.app" }));
     const writes = await script(page, threads);
