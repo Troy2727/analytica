@@ -58,7 +58,7 @@ test("the menu's Discuss stays on the site page you're on; from the websites lis
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Discuss" }).click();
   await expect(page.getByRole("tab", { name: "Discuss" })).toHaveAttribute("aria-selected", "true");
-  await expect(page).toHaveURL(new RegExp(`/site/${DEMO_SITE.replace(/\./g, "\.")}`));
+  expect(new URL(page.url()).pathname).toBe(`/site/${DEMO_SITE}`);
   // Again after leaving the tab: the menu still brings it back.
   await page.getByRole("tab", { name: "General" }).click();
   await page.getByRole("button", { name: "Account menu" }).click();
