@@ -4,7 +4,7 @@ import type { User } from "@supabase/supabase-js";
 import { ChevronDown, Flag, PenSquare, Search } from "lucide-react";
 import { useState } from "react";
 import { AGENT_NAME, filterThreads, shortAgo, type Thread, type ThreadFilter, type ThreadMessage, totalUnread } from "@/lib/discussions";
-import { PersonAvatar } from "@/components/discuss/person-avatar";
+import { PersonAvatar, threadPhoto } from "@/components/discuss/person-avatar";
 import { cn } from "@/lib/utils";
 
 const FILTERS: { value: ThreadFilter; label: string }[] = [
@@ -12,16 +12,6 @@ const FILTERS: { value: ThreadFilter; label: string }[] = [
   { value: "recent", label: "Recent" },
   { value: "unread", label: "Unread" },
 ];
-
-// Six different people for the thread rows, taken in turn down the list.
-const ROW_PHOTOS = [
-  "photo-1599566150163-29194dcaad36",
-  "photo-1535713875002-d1d0cf377fde",
-  "photo-1580489944761-15a19d654956",
-  "photo-1438761681033-6461ffad8d80",
-  "photo-1472099645785-5658abf4ff4e",
-  "photo-1544725176-7c40e5a71c5e",
-].map((p) => `https://images.unsplash.com/${p}?auto=format&fit=crop&w=160&h=160&q=80`);
 
 const focusRing ="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50";
 
@@ -91,7 +81,7 @@ function ThreadRow({
             selected ? "opacity-100" : "opacity-0"
           )}
         />
-        {/* A photo per row, so threads started by the same person still look different;
+        {/* The thread's own face, the same one its starter has inside the thread;
             a flag in the corner when it's about a moment on the chart. */}
         <span className="relative shrink-0">
           <PersonAvatar
@@ -160,7 +150,7 @@ export function DiscussSidebar({
   const shown = filterThreads(threads, unread, filter).filter((t) => !needle || t.title.toLowerCase().includes(needle));
   const unreadTotal = totalUnread(unread);
   const single = domains.length === 1;
-  const rowPhoto = (t: Thread) => ROW_PHOTOS[shown.indexOf(t) % ROW_PHOTOS.length];
+  const rowPhoto = (t: Thread) => threadPhoto(t, threads, user);
   const about = (t: Thread) =>
     t.anchor_at ? `About ${new Date(t.anchor_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : "General";
   /** "You: Seeing it on mobile too…", like a messenger's conversation list; falls back to what it's about. */

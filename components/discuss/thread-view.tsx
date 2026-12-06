@@ -5,8 +5,7 @@ import { ArrowLeft, ArrowUp, AtSign, Check, Flag, Link2, MoreHorizontal, Trash2 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentAvatar, AgentName } from "@/components/discuss/agent-badge";
 import { LiveCard } from "@/components/discuss/live-card";
-import { PersonAvatar, personPhoto } from "@/components/discuss/person-avatar";
-import { AnimatedTooltip } from "@/components/ui/animated-tooltip";
+import { PersonAvatar } from "@/components/discuss/person-avatar";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,6 +17,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -90,6 +90,7 @@ function FollowOwnMessage({ sent }: { sent: number }) {
 export function ThreadView({
   thread,
   user,
+  starterPhoto,
   canDelete,
   onBack,
   onChanged,
@@ -97,6 +98,8 @@ export function ThreadView({
 }: {
   thread: Thread;
   user: User;
+  /** The starter's face, the same one as on the thread's row in the list. */
+  starterPhoto: string;
   /** The demo site: anyone can sign in to it, so it can't be posted to. */
   /** False for the public demo account on the demo site: it may post there, not delete. */
   canDelete: boolean;
@@ -202,7 +205,7 @@ export function ThreadView({
         <button type="button" onClick={onBack} aria-label="Back to threads" className={cn(iconButton, "-ml-1 md:hidden")}>
           <ArrowLeft className="size-[18px]" />
         </button>
-        <PersonAvatar id={thread.created_by} user={user} className="hidden size-11 shrink-0 md:flex" />
+        <PersonAvatar id={thread.created_by} user={user} src={starterPhoto} className="hidden size-11 shrink-0 md:flex" />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-[17px] font-semibold tracking-tight text-white">{thread.title}</h2>
           <p data-testid="thread-started" className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-neutral-400">
@@ -226,17 +229,43 @@ export function ThreadView({
           </p>
         </div>
         <div data-testid="thread-people" className="mr-2 hidden items-center gap-2 lg:flex">
-          <div className="flex items-center pr-2">
-            <AnimatedTooltip
-              items={people.slice(0, 4).map((p) => ({
-                id: p,
-                name: p === user.id ? "You" : "Teammate",
-                designation: p === thread.created_by ? "Started this thread" : "Replied",
-                image: personPhoto(p, user),
-              }))}
-            />
-            {agentJoined && <AgentAvatar className="relative size-8 ring-2 ring-[#060b21]" />}
-          </div>
+          {/* Hovering (or focusing) a photo says who it is and what they did here. */}
+          <TooltipProvider delayDuration={100}>
+            <div className="flex items-center pr-2">
+              {people.slice(0, 4).map((p) => {
+                const name = p === user.id ? "You" : "Teammate";
+                const role = p === thread.created_by ? "Started this thread" : "Replied";
+                return (
+                  <Tooltip key={p}>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`${name}, ${role.toLowerCase()}`}
+                        className="-mr-2 rounded-full transition duration-300 hover:z-10 hover:scale-110 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50"
+                      >
+                        <PersonAvatar
+                          id={p}
+                          user={user}
+                          src={p === thread.created_by ? starterPhoto : undefined}
+                          className="size-8 ring-2 ring-[#060b21]"
+                        />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent
+                      side="bottom"
+                      sideOffset={8}
+                      className="relative flex flex-col items-center bg-navy-950 px-4 py-2 shadow-xl animate-in fade-in-0 zoom-in-90 slide-in-from-top-1"
+                    >
+                      <span className="text-sm font-bold text-white">{name}</span>
+                      <span className="text-xs font-normal text-neutral-300">{role}</span>
+                      <span aria-hidden className="absolute inset-x-6 -bottom-px h-px bg-gradient-to-r from-transparent via-emerald-400 to-transparent" />
+                    </TooltipContent>
+                  </Tooltip>
+                );
+              })}
+              {agentJoined && <AgentAvatar className="relative size-8 ring-2 ring-[#060b21]" />}
+            </div>
+          </TooltipProvider>
           <span className="whitespace-nowrap text-xs text-neutral-400">
             {people.length} {people.length === 1 ? "person" : "people"}
             {agentJoined ? " + agent" : ""}
@@ -294,7 +323,12 @@ export function ThreadView({
                         {mine ? null : group.author_kind === "agent" ? (
                           <AgentAvatar className="size-10" />
                         ) : (
-                          <PersonAvatar id={group.author_id} user={user} className="size-10" />
+                          <PersonAvatar
+                            id={group.author_id}
+                            user={user}
+                            src={group.author_id === thread.created_by ? starterPhoto : undefined}
+                            className="size-10"
+                          />
                         )}
                         <div className={cn("flex min-w-0 flex-1 flex-col gap-1", mine ? "items-end" : "items-start")}>
                           <p className={cn("flex items-baseline gap-2 px-1", mine && "flex-row-reverse")}>
