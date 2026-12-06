@@ -286,6 +286,22 @@ test.describe("discuss page", () => {
     await expect(page).toHaveURL(/thread=33333333/);
   });
 
+  test("P5 desktop opens the newest thread on its own; phones stay on the list", async ({ page, isMobile }) => {
+    await script(page);
+    await signIn(page);
+    await page.goto("/discuss", { waitUntil: "domcontentloaded" });
+    const workspace = page.getByTestId("discuss-workspace");
+    await expect(workspace.getByTestId("thread-row")).toHaveCount(2, { timeout: 20_000 });
+    if (isMobile) {
+      await expect(page.getByTestId("thread-view")).toHaveCount(0);
+      await expect(page).not.toHaveURL(/thread=/);
+    } else {
+      await expect(page.getByTestId("thread-view").getByRole("heading", { name: "Checkout outage" })).toBeVisible();
+      await expect(page).toHaveURL(/thread=11111111/);
+      await expect(workspace.getByTestId("thread-row").first()).toHaveAttribute("aria-current", "true");
+    }
+  });
+
   test("P3 the demo site's threads are read-only", async ({ page }) => {
     const threads = seedThreads().map((t) => ({ ...t, domain: "analytica-phi.vercel.app" }));
     await script(page, threads);

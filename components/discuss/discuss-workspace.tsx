@@ -158,6 +158,12 @@ export function DiscussWorkspace({
     window.history.replaceState(null, "", url);
   }, []);
 
+  // Desktop shows the list and a thread side by side: open the newest so the right side isn't empty.
+  // Phones show one at a time, so they stay on the list.
+  useEffect(() => {
+    if (!selectedId && threads?.length && window.matchMedia("(min-width: 768px)").matches) select(threads[0].id);
+  }, [threads, selectedId, select]);
+
   const selected = threads?.find((t) => t.id === selectedId) ?? null;
   const canCreate = domains.some((d) => d !== DEMO_SITE);
 
@@ -181,6 +187,7 @@ export function DiscussWorkspace({
             onSelect={select}
             onNew={() => setCreating(true)}
             canCreate={canCreate}
+            user={user}
           />
         )}
       </div>
