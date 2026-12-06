@@ -5,7 +5,7 @@ import { ArrowLeft, AtSign, Flag, Link2, MessagesSquare, MoreHorizontal, SendHor
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentAvatar, AgentName } from "@/components/discuss/agent-badge";
 import { LiveCard } from "@/components/discuss/live-card";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PersonAvatar } from "@/components/discuss/person-avatar";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -150,7 +150,6 @@ export function ThreadView({
     }
   }
 
-  const name = String(user.user_metadata?.full_name ?? "").split(" ")[0] || "You";
   const starter = thread.created_by === user.id ? "You" : "a teammate";
 
   return (
@@ -214,10 +213,7 @@ export function ThreadView({
               {group.author_kind === "agent" ? (
                 <AgentAvatar />
               ) : (
-                <Avatar className="size-8">
-                  {group.author_id === user.id && <AvatarImage src={user.user_metadata?.avatar_url} alt="" />}
-                  <AvatarFallback className="bg-navy-800 text-xs text-neutral-200">{(group.author_id === user.id ? name : "T").charAt(0)}</AvatarFallback>
-                </Avatar>
+                <PersonAvatar id={group.author_id} user={user} className="size-8" />
               )}
               <div className="min-w-0 flex-1 space-y-1.5">
                 <p className="flex items-baseline gap-2">
