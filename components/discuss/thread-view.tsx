@@ -39,6 +39,15 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hou
 const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
 const dayAndTime = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const dayKey = (iso: string) => new Date(iso).toDateString();
+
+// Each teammate's bubbles get their own color from the brand's navy → blue → emerald range, in the order
+// they joined the thread (yours stay emerald): navy blue, then teal green, then brand blue, then cyan.
+const TEAMMATE_BUBBLES = [
+  "bg-navy-800/90",
+  "bg-teal-600/30 ring-1 ring-inset ring-teal-400/30",
+  "bg-blue-500/20 ring-1 ring-inset ring-blue-400/30",
+  "bg-cyan-500/15 ring-1 ring-inset ring-cyan-400/25",
+];
 /** "Today", "Yesterday", or "Thu, Dec 4" for the divider above each day's messages. */
 function dayLabel(iso: string) {
   if (isToday(iso)) return "Today";
@@ -198,6 +207,8 @@ export function ThreadView({
     (p): p is string => !!p
   );
   const agentJoined = (messages ?? []).some((m) => m.author_kind === "agent");
+  const teammates = people.filter((p) => p !== user.id);
+  const bubbleOf = (id: string | null) => TEAMMATE_BUBBLES[Math.max(0, teammates.indexOf(id ?? "")) % TEAMMATE_BUBBLES.length];
 
   return (
     <section data-testid="thread-view" aria-label={thread.title} className="flex h-full min-h-0 flex-col">
@@ -351,7 +362,7 @@ export function ThreadView({
                                     ? "rounded-2xl rounded-tr-md bg-gradient-to-br from-emerald-400 to-emerald-500 font-medium text-navy-950 shadow-lg shadow-emerald-500/10"
                                     : m.author_kind === "agent"
                                       ? "rounded-2xl rounded-tl-md bg-emerald-400/[0.07] text-neutral-100 ring-1 ring-inset ring-emerald-400/15"
-                                      : "rounded-2xl rounded-tl-md bg-navy-800/90 text-neutral-100"
+                                      : cn("rounded-2xl rounded-tl-md text-neutral-100", bubbleOf(m.author_id))
                                 )}
                               >
                                 <Body text={m.body} mine={mine} />
