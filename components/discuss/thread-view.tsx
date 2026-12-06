@@ -5,7 +5,8 @@ import { ArrowLeft, ArrowUp, AtSign, Check, Flag, Link2, MoreHorizontal, Trash2 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentAvatar, AgentName } from "@/components/discuss/agent-badge";
 import { LiveCard } from "@/components/discuss/live-card";
-import { PersonAvatar } from "@/components/discuss/person-avatar";
+import { PersonAvatar, personPhoto } from "@/components/discuss/person-avatar";
+import { AnimatedTooltip } from "@/components/ui/animated-tooltip";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -225,11 +226,16 @@ export function ThreadView({
           </p>
         </div>
         <div data-testid="thread-people" className="mr-2 hidden items-center gap-2 lg:flex">
-          <div className="flex -space-x-2">
-            {people.slice(0, 4).map((p) => (
-              <PersonAvatar key={p} id={p} user={user} className="size-7 ring-2 ring-[#060b21]" />
-            ))}
-            {agentJoined && <AgentAvatar className="size-7 ring-2 ring-[#060b21]" />}
+          <div className="flex items-center pr-2">
+            <AnimatedTooltip
+              items={people.slice(0, 4).map((p) => ({
+                id: p,
+                name: p === user.id ? "You" : "Teammate",
+                designation: p === thread.created_by ? "Started this thread" : "Replied",
+                image: personPhoto(p, user),
+              }))}
+            />
+            {agentJoined && <AgentAvatar className="relative size-8 ring-2 ring-[#060b21]" />}
           </div>
           <span className="whitespace-nowrap text-xs text-neutral-400">
             {people.length} {people.length === 1 ? "person" : "people"}

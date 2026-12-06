@@ -13,7 +13,17 @@ const FILTERS: { value: ThreadFilter; label: string }[] = [
   { value: "unread", label: "Unread" },
 ];
 
-const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50";
+// Six different people for the thread rows, taken in turn down the list.
+const ROW_PHOTOS = [
+  "photo-1599566150163-29194dcaad36",
+  "photo-1535713875002-d1d0cf377fde",
+  "photo-1580489944761-15a19d654956",
+  "photo-1438761681033-6461ffad8d80",
+  "photo-1472099645785-5658abf4ff4e",
+  "photo-1544725176-7c40e5a71c5e",
+].map((p) => `https://images.unsplash.com/${p}?auto=format&fit=crop&w=160&h=160&q=80`);
+
+const focusRing ="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50";
 
 /** A room's badge: the site's first letter on the brand gradient. */
 function RoomIcon({ domain }: { domain: string }) {
@@ -45,6 +55,7 @@ function ThreadRow({
   selected,
   showRoom,
   preview,
+  photo,
   user,
   onSelect,
 }: {
@@ -52,6 +63,7 @@ function ThreadRow({
   unread: number;
   selected: boolean;
   showRoom: boolean;
+  photo: string;
   preview?: string;
   user: User;
   onSelect: () => void;
@@ -79,10 +91,12 @@ function ThreadRow({
             selected ? "opacity-100" : "opacity-0"
           )}
         />
-        {/* Who started it; a flag in the corner when it's about a moment on the chart. */}
+        {/* A photo per row, so threads started by the same person still look different;
+            a flag in the corner when it's about a moment on the chart. */}
         <span className="relative shrink-0">
           <PersonAvatar
             id={thread.created_by}
+            src={photo}
             user={user}
             className={cn("size-11 transition-shadow", selected ? "ring-emerald-400/70" : "group-hover:ring-blue-400/50")}
           />
@@ -146,6 +160,7 @@ export function DiscussSidebar({
   const shown = filterThreads(threads, unread, filter).filter((t) => !needle || t.title.toLowerCase().includes(needle));
   const unreadTotal = totalUnread(unread);
   const single = domains.length === 1;
+  const rowPhoto = (t: Thread) => ROW_PHOTOS[shown.indexOf(t) % ROW_PHOTOS.length];
   const about = (t: Thread) =>
     t.anchor_at ? `About ${new Date(t.anchor_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : "General";
   /** "You: Seeing it on mobile too…", like a messenger's conversation list; falls back to what it's about. */
@@ -228,6 +243,7 @@ export function DiscussSidebar({
                 selected={t.id === selectedId}
                 showRoom
                 preview={previewOf(t)}
+                photo={rowPhoto(t)}
                 user={user}
                 onSelect={() => onSelect(t.id)}
               />
@@ -261,6 +277,7 @@ export function DiscussSidebar({
                         unread={unread[t.id] ?? 0}
                         selected={t.id === selectedId}
                         showRoom={false}
+                        photo={rowPhoto(t)}
                         user={user}
                         preview={previewOf(t, about(t))}
                         onSelect={() => onSelect(t.id)}
