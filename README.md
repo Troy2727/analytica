@@ -622,14 +622,15 @@ products; Analytica's code is its own.
 | Sessions | [Grafana](https://grafana.com) Frontend Observability |
 | Health targets | [Grafana](https://grafana.com) SLOs |
 | Expected traffic | [Grafana](https://grafana.com) machine-learning forecasts |
-| Smart alerts | [Grafana](https://grafana.com) alerting |
+| Smart alerts | [Grafana](https://grafana.com) alerting, [Netdata](https://github.com/netdata/netdata) and [Prometheus](https://prometheus.io) |
 | Show in Grafana | [Grafana](https://grafana.com) Infinity data source |
-| Status page | [Grafana](https://grafana.com) |
+| Status page | [Uptime Kuma](https://github.com/louislam/uptime-kuma) and [Grafana](https://grafana.com) |
 | Import from Google Analytics 4 | [Grafana](https://grafana.com) |
 | Uptime monitoring | [Uptime Kuma](https://github.com/louislam/uptime-kuma) |
 | Webhooks | [n8n](https://n8n.io) |
 | Email reports | [Metabase](https://www.metabase.com) and [Apache Superset](https://superset.apache.org) |
 | Audience: visitor globe and busiest times | [Apache ECharts](https://echarts.apache.org) |
+| Live visitors | [Supabase Realtime](https://supabase.com/realtime), [Pi-hole](https://pi-hole.net)'s live log and [World Monitor](https://github.com/koala73/worldmonitor)'s live map |
 | Bounce rate and visit duration | [Plausible](https://plausible.io) |
 | Compare to previous period | [Plausible](https://plausible.io) |
 | Goals and funnels | [Plausible](https://plausible.io) |
