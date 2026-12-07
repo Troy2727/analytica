@@ -611,6 +611,42 @@ The homepage tracking test expects production, since the tracking script always 
 UI primitives in `components/ui` come from [shadcn/ui](https://ui.shadcn.com)
 and [Magic UI](https://magicui.design).
 
+### Where the features come from
+
+These features started from studying how another product does the same thing. The ideas come from these
+products; Analytica's code is its own.
+
+| Feature | Idea from |
+|---|---|
+| Markers | [Grafana](https://grafana.com) annotations |
+| Sessions | [Grafana](https://grafana.com) Frontend Observability |
+| Health targets | [Grafana](https://grafana.com) SLOs |
+| Expected traffic | [Grafana](https://grafana.com) machine-learning forecasts |
+| Smart alerts | [Grafana](https://grafana.com) alerting |
+| Show in Grafana | [Grafana](https://grafana.com) Infinity data source |
+| Status page | [Grafana](https://grafana.com) |
+| Import from Google Analytics 4 | [Grafana](https://grafana.com) |
+| Uptime monitoring | [Uptime Kuma](https://github.com/louislam/uptime-kuma) |
+| Webhooks | [n8n](https://n8n.io) |
+| Email reports | [Metabase](https://www.metabase.com) and [Apache Superset](https://superset.apache.org) |
+| Audience: visitor globe and busiest times | [Apache ECharts](https://echarts.apache.org) |
+| Bounce rate and visit duration | [Plausible](https://plausible.io) |
+| Compare to previous period | [Plausible](https://plausible.io) |
+| Goals and funnels | [Plausible](https://plausible.io) |
+| Outbound links and file downloads | [Plausible](https://plausible.io) |
+| Click to filter | [Plausible](https://plausible.io) |
+| Share link | [Umami](https://umami.is) and [Plausible](https://plausible.io) |
+| Real-user Web Vitals | [Rybbit](https://rybbit.com) |
+| JavaScript errors | [Rybbit](https://rybbit.com) |
+| AI apps and the terminal (API, CLI, MCP server) | [Voxwell](https://github.com/Troy2727/voxwell), Alex's other project |
+| Discuss | Kylon |
+
+### Open-source libraries
+
+The visitor globe uses [cobe](https://github.com/shuding/cobe), counting numbers use
+[NumberFlow](https://github.com/barvian/number-flow), the Ctrl/⌘K menu uses [cmdk](https://github.com/dip/cmdk)
+and the charts use [Recharts](https://recharts.org).
+
 ## <img src="docs/icons/user.svg" width="24" height="24" alt="" /> Author
 
 Built and maintained by **Alex Mieses** ([GitHub](https://github.com/Troy2727), [X](https://x.com/AlexMieses27)).
