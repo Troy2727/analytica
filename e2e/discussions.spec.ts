@@ -299,6 +299,10 @@ test.describe("discuss page", () => {
     await expect(thread.getByRole("heading", { name: "Checkout outage" })).toBeVisible({ timeout: 20_000 });
     await expect(thread.getByRole("textbox", { name: "Message" })).toBeVisible();
     await expect(page).toHaveURL(/thread=11111111/);
+    // Phones say just "Message…", so the empty box stays one line; wider screens name the thread.
+    const box = thread.getByRole("textbox", { name: "Message" });
+    await expect(box).toHaveAttribute("placeholder", isMobile ? "Message…" : "Message Checkout outage");
+    expect((await box.boundingBox())!.height).toBeLessThan(44);
     if (isMobile) {
       // Back shows the list, and it stays there (the newest thread doesn't open again on its own).
       await thread.getByRole("button", { name: "Back to threads" }).click();

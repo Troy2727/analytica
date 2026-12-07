@@ -127,6 +127,9 @@ export function ThreadView({
   const [copied, setCopied] = useState(false);
   const [sentCount, setSentCount] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // Phones get a short placeholder: "Message <long title>" wrapped onto a second, cut-off line.
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => setNarrow(!window.matchMedia("(min-width: 640px)").matches), []);
   const seen = useRef(0);
 
   const load = useCallback(async () => {
@@ -429,7 +432,7 @@ export function ThreadView({
             rows={1}
             value={draft}
             disabled={sending}
-            placeholder={`Message ${thread.title}`}
+            placeholder={narrow ? "Message…" : `Message ${thread.title}`}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
