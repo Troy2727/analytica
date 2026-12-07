@@ -350,6 +350,7 @@ test.describe("discuss page", () => {
     // The first teammate's bubbles are the "Get Started" button's blue → emerald.
     expect(await look("maya says 1")).toContain("linear-gradient");
     expect(await look("maya says 1")).toMatch(/96, 165, 250.*52, 211, 153/); // blue-400 → emerald-400
+    expect(await look("lucia says 2")).toMatch(/103, 232, 249.*45, 212, 191/); // the second: bright aqua, cyan-300 → teal-400
   });
 
   test("P6 reading back isn't interrupted by new messages; the arrow brings you to the latest", async ({ page }) => {
