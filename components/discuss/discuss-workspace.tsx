@@ -170,11 +170,16 @@ export function DiscussWorkspace({
     window.history.replaceState(null, "", url);
   }, []);
 
-  // Desktop shows the list and a thread side by side: open the newest so the right side isn't empty.
-  // Phones show one at a time, so they stay on the list.
+  // Every screen opens on the newest thread, with its message box: beside the list on desktop, alone on phones.
+  // Phones do it once: after "Back to threads" they stay on the list. Desktop keeps the right side filled.
   // The updater sees a thread chosen in the same render (a marker's new thread), which `selectedId` here may not yet.
+  const shownOne = useRef(false);
   useEffect(() => {
-    if (!selectedId && threads?.length && window.matchMedia("(min-width: 768px)").matches) setSelectedId((chosen) => chosen ?? threads[0].id);
+    if (selectedId) shownOne.current = true;
+    if (selectedId || !threads?.length) return;
+    if (shownOne.current && !window.matchMedia("(min-width: 768px)").matches) return;
+    shownOne.current = true;
+    setSelectedId((chosen) => chosen ?? threads[0].id);
   }, [threads, selectedId]);
 
   // Keep the open thread in the URL, however it was opened, so a copied link opens it.

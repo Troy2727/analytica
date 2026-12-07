@@ -213,6 +213,8 @@ test.describe("discuss page", () => {
     await script(page);
     await signIn(page);
     await page.goto("/discuss", { waitUntil: "domcontentloaded" });
+    // Phones open on the newest thread: back to the list first.
+    if (isMobile) await page.getByTestId("thread-view").getByRole("button", { name: "Back to threads" }).click({ timeout: 20_000 });
 
     const workspace = page.getByTestId("discuss-workspace");
     await expect(workspace.getByTestId("room").first()).toContainText(SITE, { timeout: 20_000 });
@@ -245,10 +247,12 @@ test.describe("discuss page", () => {
     }
   });
 
-  test("P2 start a thread, ask @Analytica, get a reply with a card", async ({ page }) => {
+  test("P2 start a thread, ask @Analytica, get a reply with a card", async ({ page, isMobile }) => {
     const writes = await script(page);
     await signIn(page);
     await page.goto("/discuss", { waitUntil: "domcontentloaded" });
+    // Phones open on the newest thread: back to the list first.
+    if (isMobile) await page.getByTestId("thread-view").getByRole("button", { name: "Back to threads" }).click({ timeout: 20_000 });
 
     await expect(page.getByTestId("discuss-workspace")).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: "New thread" }).first().click();
@@ -286,18 +290,23 @@ test.describe("discuss page", () => {
     await expect(page).toHaveURL(/thread=33333333/);
   });
 
-  test("P5 desktop opens the newest thread on its own; phones stay on the list", async ({ page, isMobile }) => {
+  test("P5 every screen opens the newest thread with its message box; on phones Back shows the list", async ({ page, isMobile }) => {
     await script(page);
     await signIn(page);
     await page.goto("/discuss", { waitUntil: "domcontentloaded" });
     const workspace = page.getByTestId("discuss-workspace");
-    await expect(workspace.getByTestId("thread-row")).toHaveCount(2, { timeout: 20_000 });
+    const thread = page.getByTestId("thread-view");
+    await expect(thread.getByRole("heading", { name: "Checkout outage" })).toBeVisible({ timeout: 20_000 });
+    await expect(thread.getByRole("textbox", { name: "Message" })).toBeVisible();
+    await expect(page).toHaveURL(/thread=11111111/);
     if (isMobile) {
+      // Back shows the list, and it stays there (the newest thread doesn't open again on its own).
+      await thread.getByRole("button", { name: "Back to threads" }).click();
+      await expect(workspace.getByTestId("thread-row")).toHaveCount(2);
+      await page.waitForTimeout(500);
       await expect(page.getByTestId("thread-view")).toHaveCount(0);
       await expect(page).not.toHaveURL(/thread=/);
     } else {
-      await expect(page.getByTestId("thread-view").getByRole("heading", { name: "Checkout outage" })).toBeVisible();
-      await expect(page).toHaveURL(/thread=11111111/);
       await expect(workspace.getByTestId("thread-row").first()).toHaveAttribute("aria-current", "true");
     }
   });
@@ -338,6 +347,9 @@ test.describe("discuss page", () => {
     expect(await look("maya says 1")).toBe(await look("maya says 3")); // one person keeps one color
     expect(await look("lucia says 2")).toBe(await look("lucia says 4"));
     expect(await look("maya says 1")).not.toBe(await look("lucia says 2")); // two people, two colors
+    // The first teammate's bubbles are the "Get Started" button's blue → emerald.
+    expect(await look("maya says 1")).toContain("linear-gradient");
+    expect(await look("maya says 1")).toMatch(/96, 165, 250.*52, 211, 153/); // blue-400 → emerald-400
   });
 
   test("P6 reading back isn't interrupted by new messages; the arrow brings you to the latest", async ({ page }) => {
