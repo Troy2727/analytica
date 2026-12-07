@@ -41,11 +41,11 @@ const dayAndTime = (iso: string) => new Date(iso).toLocaleString(undefined, { mo
 const dayKey = (iso: string) => new Date(iso).toDateString();
 
 // Each teammate's bubbles get their own color from the brand's navy → blue → emerald range, in the order
-// they joined the thread (yours stay emerald): the "Get Started" button's blue → emerald, then bright aqua,
+// they joined the thread (yours stay emerald): the "Get Started" button's blue → emerald, then solid bright aqua,
 // then brand blue, then cyan. The first two are bright, so their text is dark like yours.
 const TEAMMATE_BUBBLES = [
   "bg-gradient-to-r from-blue-400 to-emerald-400 font-medium text-navy-950 shadow-lg shadow-emerald-500/10",
-  "bg-gradient-to-r from-cyan-300 to-teal-400 font-medium text-navy-950 shadow-lg shadow-teal-400/10",
+  "bg-cyan-300 font-medium text-navy-950 shadow-lg shadow-cyan-400/10",
   "bg-blue-500/20 ring-1 ring-inset ring-blue-400/30",
   "bg-cyan-500/15 ring-1 ring-inset ring-cyan-400/25",
 ];
