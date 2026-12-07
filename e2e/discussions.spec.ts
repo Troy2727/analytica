@@ -354,7 +354,7 @@ test.describe("discuss page", () => {
     // The first teammate's bubbles are the "Get Started" button's blue → emerald.
     expect(await look("maya says 1")).toContain("linear-gradient");
     expect(await look("maya says 1")).toMatch(/96, 165, 250.*52, 211, 153/); // blue-400 → emerald-400
-    expect(await look("lucia says 2")).toBe("rgb(103, 232, 249) none"); // the second: solid bright aqua (cyan-300), no blend
+    expect(await look("lucia says 2")).toBe("rgb(196, 181, 253) none"); // the second: soft violet (violet-300), unlike the first's blue-green
   });
 
   test("P6 reading back isn't interrupted by new messages; the arrow brings you to the latest", async ({ page }) => {
