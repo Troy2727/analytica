@@ -41,9 +41,10 @@ const dayAndTime = (iso: string) => new Date(iso).toLocaleString(undefined, { mo
 const dayKey = (iso: string) => new Date(iso).toDateString();
 
 // Each teammate's bubbles get their own color from the brand's navy → blue → emerald range, in the order
-// they joined the thread (yours stay emerald): navy blue, then teal green, then brand blue, then cyan.
+// they joined the thread (yours stay emerald): the "Get Started" button's blue → emerald, then teal green,
+// then brand blue, then cyan. The first one is bright, so its text is dark like yours.
 const TEAMMATE_BUBBLES = [
-  "bg-navy-800/90",
+  "bg-gradient-to-r from-blue-400 to-emerald-400 font-medium text-navy-950 shadow-lg shadow-emerald-500/10",
   "bg-teal-600/30 ring-1 ring-inset ring-teal-400/30",
   "bg-blue-500/20 ring-1 ring-inset ring-blue-400/30",
   "bg-cyan-500/15 ring-1 ring-inset ring-cyan-400/25",
@@ -365,7 +366,7 @@ export function ThreadView({
                                       : cn("rounded-2xl rounded-tl-md text-neutral-100", bubbleOf(m.author_id))
                                 )}
                               >
-                                <Body text={m.body} mine={mine} />
+                                <Body text={m.body} mine={mine || (m.author_kind === "user" && bubbleOf(m.author_id) === TEAMMATE_BUBBLES[0])} />
                               </p>
                               {m.card && (
                                 <div className="w-full max-w-xl">
