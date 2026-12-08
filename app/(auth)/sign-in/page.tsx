@@ -1,5 +1,6 @@
 "use client";
 
+import { ShieldCheck } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -8,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import useUser from "@/hooks/useUser";
 import { supabase } from "@/lib/supabase";
+import { cleanCode } from "@/lib/two-step";
 
 type Pending = "github" | "google" | "email" | null;
 
@@ -38,10 +40,86 @@ function friendlyError(message: string): string {
   return message;
 }
 
+/** The second step for accounts with 2-step login: the authenticator app's code. */
+function CodeStep() {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function verify(event: React.FormEvent) {
+    event.preventDefault();
+    const clean = cleanCode(code);
+    if (!clean) {
+      setMessage("Enter the 6-digit code from your authenticator app.");
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    const { data, error: listError } = await supabase.auth.mfa.listFactors();
+    const factor = data?.totp.find((f) => f.status === "verified");
+    const { error } = factor ? await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: clean }) : { error: listError ?? new Error("no factor") };
+    // On success the session moves to the second level and useUser sends us on.
+    if (error) {
+      setMessage("That code didn't work. Codes change every 30 seconds; check your phone's clock and try the newest one.");
+      setCode("");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <main className="dark flex min-h-screen items-center justify-center">
+      <Card className="w-full max-w-md rounded-2xl border-blue-400/20 bg-gradient-to-br from-blue-900/20 to-black shadow-2xl shadow-blue-950/50 backdrop-blur-xl">
+        <CardHeader className="space-y-2 text-center">
+          <ShieldCheck aria-hidden className="mx-auto h-8 w-8 text-emerald-300" />
+          <CardTitle className="text-2xl">2-step login</CardTitle>
+          <p className="text-sm text-muted-foreground">Open your authenticator app and enter the code for Analytica.</p>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <form onSubmit={verify} className="space-y-4">
+            <div className="space-y-2">
+              <label htmlFor="code" className="text-sm font-medium text-card-foreground">
+                6-digit code
+              </label>
+              <Input
+                id="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                maxLength={9}
+                placeholder="123 456"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                disabled={busy}
+                className={`${glassInput} text-center text-lg tracking-[0.3em]`}
+              />
+            </div>
+            <Button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-xl bg-gradient-to-r from-blue-400 to-emerald-400 text-white shadow-lg shadow-blue-900/30 hover:opacity-90"
+            >
+              {busy && <Spinner size={16} />}
+              Verify
+            </Button>
+          </form>
+          {message && (
+            <p role="alert" className="text-center text-sm text-red-400">
+              {message}
+            </p>
+          )}
+          <Button variant="link" onClick={() => supabase.auth.signOut()} className="w-full text-blue-300">
+            Use a different account
+          </Button>
+        </CardContent>
+      </Card>
+    </main>
+  );
+}
+
 /** Email/password sign-in and sign-up, plus GitHub and Google OAuth. */
 export default function SignInPage() {
   const router = useRouter();
-  const { user, loading } = useUser();
+  const { user, loading, codeNeeded } = useUser();
   const [creating, setCreating] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -53,6 +131,7 @@ export default function SignInPage() {
   }, [loading, user, router]);
 
   if (loading || user) return null;
+  if (codeNeeded) return <CodeStep />;
 
   async function withProvider(provider: "github" | "google") {
     setPending(provider);

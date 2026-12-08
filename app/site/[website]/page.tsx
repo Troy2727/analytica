@@ -14,6 +14,7 @@ import ErrorsTab from "@/components/site/errors-tab";
 import EventsTab from "@/components/site/events-tab";
 import ExpectedTrafficPanel from "@/components/site/expected-traffic-panel";
 import GeneralTab from "@/components/site/general-tab";
+import KeywordsTab from "@/components/site/keywords-tab";
 import PagesTab from "@/components/site/pages-tab";
 import SourcesTab from "@/components/site/sources-tab";
 import GoalsTab from "@/components/site/goals-tab";
@@ -40,6 +41,7 @@ const TABS = [
   { value: "general", label: "General" },
   { value: "sources", label: "Sources" },
   { value: "pages", label: "Pages" },
+  { value: "keywords", label: "Keywords" },
   { value: "audience", label: "Audience" },
   { value: "sessions", label: "Sessions" },
   { value: "goals", label: "Goals" },
@@ -79,6 +81,7 @@ export default function SitePage() {
   const [tab, setTab] = useState("general");
   // Back from Google's consent screen (/api/imports/google/callback): open Settings, where the import continues.
   const [importReturn, setImportReturn] = useState<string | null>(null);
+  const [searchConsoleReturn, setSearchConsoleReturn] = useState<string | null>(null);
   // A copied thread link (?thread=<id>) opens the Discuss tab on that thread.
   const [threadId, setThreadId] = useState<string | null>(null);
   const comparison = useComparison(domain, timeframe, data?.asOf, compareWith);
@@ -234,6 +237,18 @@ export default function SitePage() {
     window.history.replaceState(null, "", url);
   }, []);
 
+  // Back from connecting Search Console (?searchConsole=connected|denied|failed|no_site).
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("searchConsole");
+    if (!result) return;
+    setSearchConsoleReturn(result);
+    setTab("keywords");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("searchConsole");
+    url.searchParams.delete("tab");
+    window.history.replaceState(null, "", url);
+  }, []);
+
   // A teammate asked for an owner-only tab (?tab=discuss, ?import=): show General instead.
   if (owned && !isOwner && OWNER_TABS.has(tab)) setTab("general");
 
@@ -380,6 +395,9 @@ export default function SitePage() {
                 onShowGeneral={() => setTab("general")}
               />
             )}
+          </TabsContent>
+          <TabsContent aria-busy={loading?.kind === "period" || undefined} value="keywords">
+            {placeholders ? <TabLoading /> : <KeywordsTab domain={domain} timeframe={timeframe} asOf={data.asOf} returned={searchConsoleReturn} />}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="audience">
             {placeholders ? <TabLoading /> : websiteId && <AudienceTab domain={domain} websiteId={websiteId} timeframe={timeframe} asOf={data.asOf} />}
