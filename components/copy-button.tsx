@@ -2,19 +2,17 @@
 
 import { Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 /** Copies `text` to the clipboard and confirms with a toast. */
 export default function CopyButton({ text, what, className }: { text: string; what: string; className?: string }) {
-  const { toast } = useToast();
-
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
-      toast({ title: `${what} copied`, description: "It's on your clipboard.", duration: 3000 });
+      toast.success(`${what} copied`, { description: "It's on your clipboard.", duration: 3000 });
     } catch {
-      toast({ title: "Copy failed", description: "Select the text and copy it manually.", duration: 3000 });
+      toast.error("Copy failed", { description: "Select the text and copy it manually.", duration: 3000 });
     }
   }
 

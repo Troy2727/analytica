@@ -1,16 +1,16 @@
 "use client";
 
 import { ShieldCheck, ShieldOff } from "lucide-react";
+import { REGEXP_ONLY_DIGITS } from "input-otp";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@/components/ui/input-otp";
 import { supabase } from "@/lib/supabase";
 import { cleanCode } from "@/lib/two-step";
 
 const DEMO_ACCOUNT = "demo@example.com";
 const gradient = "bg-gradient-to-r from-blue-500 to-emerald-500 text-white hover:opacity-90";
 const outline = "border-navy-700 bg-navy-900 text-white hover:bg-navy-800 hover:text-white";
-const field = "w-40 border-navy-700 bg-navy-800 text-center tracking-[0.3em] text-neutral-200";
 
 type State =
   | { step: "loading" }
@@ -127,16 +127,26 @@ export default function TwoStepLogin({ email }: { email: string | null }) {
               confirm(state.factorId);
             }}
           >
-            <Input
+            <InputOTP
+              maxLength={6}
+              pattern={REGEXP_ONLY_DIGITS}
+              pasteTransformer={(text) => text.replace(/\D/g, "")}
               value={code}
-              onChange={(e) => setCode(e.target.value)}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={9}
-              placeholder="123 456"
+              onChange={setCode}
               aria-label="6-digit code from your app"
-              className={field}
-            />
+            >
+              <InputOTPGroup>
+                <InputOTPSlot index={0} />
+                <InputOTPSlot index={1} />
+                <InputOTPSlot index={2} />
+              </InputOTPGroup>
+              <InputOTPSeparator />
+              <InputOTPGroup>
+                <InputOTPSlot index={3} />
+                <InputOTPSlot index={4} />
+                <InputOTPSlot index={5} />
+              </InputOTPGroup>
+            </InputOTP>
             <Button type="submit" disabled={busy} className={gradient}>
               Confirm
             </Button>

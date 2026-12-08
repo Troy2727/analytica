@@ -12,7 +12,7 @@ import { DocsLink } from "@/components/site/panel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import useUser from "@/hooks/useUser";
 import { supabase } from "@/lib/supabase";
 import type { UserData } from "@/types";
@@ -43,7 +43,6 @@ function Section({ title, description, children }: { title: string; description?
 /** API key, AI app setup, Discord notifications, and examples for the custom events API. */
 export default function SettingsPage() {
   const { user } = useUser({ required: true });
-  const { toast } = useToast();
   const [account, setAccount] = useState<Partial<UserData> | null>(null);
   const [busy, setBusy] = useState(false);
   const [draftDiscordId, setDraftDiscordId] = useState<string | null>(null); // null = not editing
@@ -56,15 +55,15 @@ export default function SettingsPage() {
       .eq("id", user.id)
       .maybeSingle<UserData>()
       .then(({ data, error }) => {
-        if (error) toast({ title: "Couldn't load your settings", description: error.message, variant: "destructive" });
+        if (error) toast.error("Couldn't load your settings", { description: error.message });
         setAccount(data ?? {});
       });
-  }, [user, toast]);
+  }, [user]);
 
   if (!user || !account) return <Loading text="Loading your API settings..." />;
 
   const fail = (title: string, error: unknown) =>
-    toast({ title, description: error instanceof Error ? error.message : "Please try again.", variant: "destructive", duration: 5000 });
+    toast.error(title, { description: error instanceof Error ? error.message : "Please try again.", duration: 5000 });
 
   async function issueApiKey() {
     if (!user) return;
@@ -79,7 +78,7 @@ export default function SettingsPage() {
       if (error) throw error;
       setAccount(data);
       if (replacing) {
-        toast({ title: "API key regenerated", description: "The previous key no longer works.", duration: 5000 });
+        toast.success("API key regenerated", { description: "The previous key no longer works.", duration: 5000 });
       }
     } catch (error) {
       fail("Couldn't create an API key", error);
@@ -95,7 +94,7 @@ export default function SettingsPage() {
       if (error) throw error;
       setAccount({ ...account, discord_id: draftDiscordId.trim() });
       setDraftDiscordId(null);
-      toast({ title: "Discord ID updated", duration: 3000 });
+      toast.success("Discord ID updated", { duration: 3000 });
     } catch (error) {
       fail("Couldn't save your Discord ID", error);
     }
