@@ -38,6 +38,7 @@ import {
   METRICS,
   pageSessionStats,
   sourceLabel,
+  tally,
   topBrowsers,
   topCities,
   topCountries,
@@ -71,6 +72,7 @@ import {
 } from "@/lib/imported";
 import type { Marker, SharedMarker } from "@/lib/markers";
 import { getActiveUsers } from "@/lib/queries";
+import { NOT_SET } from "@/lib/sources-report";
 import { type SparkMetric, sparkBuckets, sparkHeights, sparkSummary, sparkValue } from "@/lib/sparkline";
 import { isHourly, timeframeStart, withinTimeframe } from "@/lib/timeframe";
 import type { Engagement, LinkEvent, PageView, Tally, Visit } from "@/types";
@@ -176,6 +178,7 @@ export default function GeneralTab({
   belowChart,
   asOf,
   loading = false,
+  onOpenSources,
 }: {
   domain: string;
   pageViews: PageView[];
@@ -199,6 +202,8 @@ export default function GeneralTab({
   asOf?: number;
   /** A new period is loading: placeholders cover the period's numbers, chart and lists. */
   loading?: boolean;
+  /** Owner view: the sources card links to the Sources tab. */
+  onOpenSources?: () => void;
 }) {
   const [filters, setFilters] = useUrlFilters();
   // Filters narrow every number, chart and card to the matching sessions, in both periods.
@@ -234,6 +239,7 @@ export default function GeneralTab({
   );
   const [activeUsers, setActiveUsers] = useState(0);
   const [countriesOnly, setCountriesOnly] = useState(false);
+  const [sourcesBy, setSourcesBy] = useState<"type" | "source">("type");
   const [series, setSeries] = useState<Series>("pageViews");
   const [highlightAt, setHighlightAt] = useState<string | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
@@ -329,6 +335,10 @@ export default function GeneralTab({
   };
 
   const sourceRows: RankedRow[] = mergeTally(topSources(visits), lists.source, sourceLabel).map(({ label, count }) => ({ key: label, count, content: label }));
+  // Traffic types need visits recorded with one, or imported history that has them (shared links have neither).
+  const hasTypes = allVisits.some((visit) => visit.traffic_type) || !!lists.type?.length;
+  const byType = sourcesBy === "type" && hasTypes;
+  const typeRows: RankedRow[] = mergeTally(tally(visits, (v) => v.traffic_type || NOT_SET), lists.type).map(({ label, count }) => ({ key: label, count, content: label }));
 
   const locationRows: RankedRow[] = countriesOnly
     ? mergeTally(topCountries(pageViews), lists.country).map(({ label, count }) => ({
@@ -453,7 +463,23 @@ export default function GeneralTab({
           loading={loading}
           title="Top Visit Sources"
           icon={ArrowBigUpDash}
-          rows={sourcesFilterable ? filterable("source", sourceRows) : sourceRows}
+          rows={byType ? (sourcesFilterable ? filterable("type", typeRows) : typeRows) : sourcesFilterable ? filterable("source", sourceRows) : sourceRows}
+          action={
+            hasTypes || onOpenSources ? (
+              <span className="flex items-center gap-1.5">
+                {hasTypes && (
+                  <Button variant="secondary" size="sm" className="h-6 text-xs" onClick={() => setSourcesBy(byType ? "source" : "type")}>
+                    {byType ? "Show Sources" : "Show Traffic Types"}
+                  </Button>
+                )}
+                {onOpenSources && (
+                  <Button variant="secondary" size="sm" className="h-6 text-xs" onClick={onOpenSources}>
+                    Full report
+                  </Button>
+                )}
+              </span>
+            ) : undefined
+          }
         />
         <RankedList
           loading={loading}

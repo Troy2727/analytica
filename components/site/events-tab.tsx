@@ -1,21 +1,182 @@
 "use client";
 
+import { ArrowLeft, FileText, Globe2, MousePointerClick, Tag } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DocsLink } from "@/components/site/panel";
+import { RankedList } from "@/components/site/ranked-list";
+import ReportChart from "@/components/site/report-chart";
+import ReportTable, { type Column } from "@/components/site/report-table";
 import { countByEventName } from "@/lib/analytics";
-import { longDate } from "@/lib/format";
-import type { CustomEvent } from "@/types";
+import type { BrowserEvent } from "@/lib/browser-events";
+import { type CountRow, detailNames, detailValues, eventCountries, eventPages, type EventRow, eventsReport } from "@/lib/events-report";
+import { compactNumber, longDate } from "@/lib/format";
+import { countSeries } from "@/lib/report-series";
+import { isHourly } from "@/lib/timeframe";
+import type { CustomEvent, PageView } from "@/types";
 
 const section = "border-navy-800 bg-gradient-to-br from-blue-900/20 to-black shadow-lg";
 const navButton = "static bg-navy-800 text-neutral-100 hover:bg-navy-700 hover:text-neutral-100";
+const glass = "border-navy-800 bg-navy-900/20 text-neutral-100 backdrop-blur-sm hover:bg-navy-900/80";
+const DEFAULT_PLOTTED = 5;
 
-/** Custom events: a count per event name (click one to filter) and the event log. */
-export default function EventsTab({ events }: { events: CustomEvent[] }) {
+const count = (v: number | null) => (v === null ? "—" : compactNumber(v));
+const COLUMNS: Column<EventRow>[] = [
+  { label: "Events", value: (r) => r.count, format: count, share: true },
+  { label: "Visits", value: (r) => r.visits, format: count, share: true },
+  { label: "Per visit", value: (r) => r.perVisit, format: (v) => (v === null ? "—" : v.toFixed(2)) },
+];
+
+const ranked = (rows: CountRow[]) => rows.map((r) => ({ key: r.key, count: r.count, content: <span className="truncate">{r.key}</span> }));
+
+interface Props {
+  events: CustomEvent[];
+  browserEvents: BrowserEvent[];
+  pageViews: PageView[];
+  timeframe: string;
+  asOf: number;
+}
+
+/** Events sent from the site's pages (a report per event name) and, apart, the events sent from the owner's server. */
+export default function EventsTab({ events, browserEvents, pageViews, timeframe, asOf }: Props) {
+  return (
+    <div className="space-y-6">
+      <PageEvents events={browserEvents} pageViews={pageViews} timeframe={timeframe} asOf={asOf} />
+      <ServerEvents events={events} />
+    </div>
+  );
+}
+
+function PageEvents({ events, pageViews, timeframe, asOf }: { events: BrowserEvent[]; pageViews: PageView[]; timeframe: string; asOf: number }) {
+  const [chosen, setChosen] = useState<string[] | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const report = useMemo(() => eventsReport(events), [events]);
+  const plotted = chosen ?? report.rows.slice(0, DEFAULT_PLOTTED).map((r) => r.name);
+  const points = useMemo(() => countSeries(events, (e) => e.name, plotted, timeframe, asOf), [events, plotted, timeframe, asOf]);
+
+  if (events.length === 0) {
+    return (
+      <Card className={section}>
+        <CardContent className="p-12 text-center">
+          <p className="text-lg font-semibold text-neutral-100">No events from your pages yet</p>
+          <p className="mx-auto mt-2 max-w-xl text-neutral-400">
+            Call <code className="rounded bg-navy-900 px-1.5 py-0.5 text-sm text-emerald-200">your_tracking(&quot;signup&quot;, {"{ props: { plan: \"pro\" } }"})</code> from your
+            site to count clicks, sign-ups or anything else. Learn more in the <DocsLink />.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const row = open ? report.rows.find((r) => r.name === open) : undefined;
+  if (row) return <EventDetail row={row} events={events.filter((e) => e.name === row.name)} pageViews={pageViews} onBack={() => setOpen(null)} />;
+
+  return (
+    <Card className={section}>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-xl font-bold text-neutral-100">
+          <MousePointerClick aria-hidden className="size-5 text-blue-300" />
+          Sent from your pages
+        </CardTitle>
+        <p className="text-sm text-neutral-400">Events your site sends with your_tracking(). Open one to see its details.</p>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <ReportChart points={points} keys={plotted} hourly={isHourly(timeframe)} unit="Events" highlight={highlight} onHighlight={setHighlight} />
+        <ReportTable
+          rows={report.rows}
+          total={report.total}
+          keyOf={(r) => r.name}
+          keyLabel="Event"
+          columns={COLUMNS}
+          plotted={plotted}
+          onPlotted={setChosen}
+          onOpen={(r) => setOpen(r.name)}
+          openLabel={(name) => `Open event ${name}`}
+          noun="events"
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+function EventDetail({ row, events, pageViews, onBack }: { row: EventRow; events: BrowserEvent[]; pageViews: PageView[]; onBack: () => void }) {
+  const names = useMemo(() => detailNames(events), [events]);
+  const [detail, setDetail] = useState<string | null>(null);
+  const shownDetail = detail ?? names[0] ?? null;
+  const values = useMemo(() => (shownDetail ? detailValues(events, shownDetail) : []), [events, shownDetail]);
+  const countries = useMemo(() => eventCountries(events, pageViews), [events, pageViews]);
+  const pages = useMemo(() => eventPages(events), [events]);
+  const kpis = [
+    { label: "Events", value: compactNumber(row.count) },
+    { label: "Visits", value: compactNumber(row.visits) },
+    { label: "Per visit", value: row.perVisit === null ? "—" : row.perVisit.toFixed(2) },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <Card className={section}>
+        <CardHeader className="flex flex-row flex-wrap items-center gap-3">
+          <Button variant="outline" size="sm" className={glass} onClick={onBack}>
+            <ArrowLeft aria-hidden className="mr-1 size-4" />
+            All events
+          </Button>
+          <CardTitle className="min-w-0 truncate text-xl font-bold text-neutral-100">{row.name}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid grid-cols-3 gap-3">
+            {kpis.map((k) => (
+              <div key={k.label} className="rounded-lg border border-navy-800 bg-navy-900/40 p-3 sm:p-4">
+                <dt className="text-xs text-neutral-400">{k.label}</dt>
+                <dd className="mt-1 text-xl font-bold tabular-nums text-white sm:text-2xl">{k.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+        {shownDetail ? (
+          <RankedList
+            title="Details"
+            icon={Tag}
+            rows={ranked(values)}
+            action={
+              <Select value={shownDetail} onValueChange={setDetail}>
+                <SelectTrigger aria-label="Detail" className={`h-7 w-[150px] text-xs ${glass}`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="max-h-56 border-navy-800 bg-navy-900 text-neutral-100">
+                  {names.map((n) => (
+                    <SelectItem key={n} value={n} className="focus:bg-navy-800 [&>span:last-child]:truncate">
+                      {n}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            }
+          />
+        ) : (
+          <Card className={section}>
+            <CardContent className="p-8 text-center text-sm text-neutral-400">
+              This event was sent without details. Add them with <code className="text-emerald-200">{"{ props: { … } }"}</code>.
+            </CardContent>
+          </Card>
+        )}
+        <RankedList title="Countries" icon={Globe2} rows={ranked(countries)} />
+        <RankedList title="Pages" icon={FileText} rows={ranked(pages)} />
+      </div>
+    </div>
+  );
+}
+
+/** Events sent to the API from the owner's server: a count per name (click one to filter) and the log. */
+function ServerEvents({ events }: { events: CustomEvent[] }) {
   const [selected, setSelected] = useState<string | null>(null);
   const counts = useMemo(() => Object.entries(countByEventName(events)), [events]);
   const shown = useMemo(
@@ -29,10 +190,10 @@ export default function EventsTab({ events }: { events: CustomEvent[] }) {
   if (counts.length === 0) {
     return (
       <Card className={section}>
-        <CardContent className="p-12 text-center">
-          <p className="text-lg font-semibold text-neutral-100">No custom events recorded yet</p>
-          <p className="mt-2 text-neutral-400">
-            Custom events will appear here once they are tracked. Learn how to send them in the <DocsLink />.
+        <CardContent className="p-8 text-center">
+          <p className="font-semibold text-neutral-100">Nothing sent from your server yet</p>
+          <p className="mt-2 text-sm text-neutral-400">
+            Your backend can post events with a message and fields to the events API. Learn how in the <DocsLink />.
           </p>
         </CardContent>
       </Card>
@@ -43,7 +204,7 @@ export default function EventsTab({ events }: { events: CustomEvent[] }) {
     <div className="space-y-6">
       <Card className={`${section} overflow-hidden`}>
         <CardHeader className="pb-4">
-          <CardTitle className="text-xl font-bold text-neutral-100">Custom Events Overview</CardTitle>
+          <CardTitle className="text-xl font-bold text-neutral-100">Sent from your server</CardTitle>
           <p className="text-sm text-neutral-400">
             Learn more in our <DocsLink />
           </p>
@@ -79,7 +240,7 @@ export default function EventsTab({ events }: { events: CustomEvent[] }) {
 
       <Card className={section}>
         <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle className="text-xl font-bold text-neutral-100">Event Details</CardTitle>
+          <CardTitle className="text-xl font-bold text-neutral-100">Server event log</CardTitle>
           {selected && (
             <Button
               onClick={() => setSelected(null)}

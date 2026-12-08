@@ -3,7 +3,8 @@
  *   <script defer data-domain="example.com" src="https://analytica-phi.vercel.app/tracking-script.js"></script>
  *
  * Sends a `session_start` when a visitor's session begins (a session ends after
- * 10 minutes without a page view), a `pageview` for the first page and every
+ * 10 minutes without a page view), with the referring site's host and the landing
+ * URL's utm_source, utm_medium, utm_campaign, utm_term and utm_content; a `pageview` for the first page and every
  * client-side navigation, a `session_end` when an expired session is replaced, and
  * `engagement` with the time a page was visible and focused. Every request carries
  * the session id.
@@ -23,9 +24,11 @@
  *
  * Uncaught errors and unhandled promise rejections are reported as `js_error`
  * with their name, message and stack (each distinct one once, at most 10 per page).
- * Custom calls:
- *   window.your_tracking("event_name", { callback: fn })
- * Calls made before this script loads can be queued in window.your_tracking.q.
+ * Custom events, with optional properties (up to 25; values are text, numbers or
+ * true/false):
+ *   window.your_tracking("signup", { props: { plan: "pro" }, callback: fn })
+ * Names are 1-40 letters, digits, spaces or underscores. Calls made before this
+ * script loads can be queued in window.your_tracking.q.
  */
 (function () {
   "use strict";
@@ -40,6 +43,19 @@
   var domain = script && script.getAttribute("data-domain");
   var query = new URLSearchParams(window.location.search);
   var source = query.get("utm") || query.get("ref");
+  // Where the visit came from, sent with session_start only: the referring host
+  // (never its path or query) and the landing URL's utm_ tags.
+  var origin = {};
+  try {
+    var from = document.referrer ? new URL(document.referrer).hostname : "";
+    if (from && from !== window.location.hostname) origin.referrer = from;
+  } catch {
+    // an unreadable referrer counts as none
+  }
+  ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"].forEach(function (key) {
+    var value = query.get(key);
+    if (value) origin[key] = value;
+  });
   var ua = navigator.userAgent;
 
   function operatingSystem() {
@@ -155,7 +171,7 @@
     if (!id || !expires) {
       sessionId = randomId();
       save(KEY_ID, sessionId);
-      send("session_start");
+      post(Object.assign({ event: "session_start", url: window.location.href, sessionId: sessionId }, context, origin));
     } else {
       sessionId = id;
     }
@@ -426,9 +442,13 @@
   // Replay calls queued before the script loaded (under a live session), then take over the global.
   ensureSession();
   var queued = (window.your_tracking && window.your_tracking.q) || [];
-  window.your_tracking = send;
+  function custom(name, options) {
+    var payload = { event: "custom", name: name, props: options && options.props, url: window.location.href, sessionId: sessionId };
+    post(Object.assign({}, context, payload), options);
+  }
+  window.your_tracking = custom;
   queued.forEach(function (args) {
-    send.apply(null, args);
+    custom.apply(null, args);
   });
 
   var lastUrl = window.location.href;

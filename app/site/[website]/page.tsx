@@ -13,6 +13,7 @@ import ErrorsTab from "@/components/site/errors-tab";
 import EventsTab from "@/components/site/events-tab";
 import ExpectedTrafficPanel from "@/components/site/expected-traffic-panel";
 import GeneralTab from "@/components/site/general-tab";
+import SourcesTab from "@/components/site/sources-tab";
 import GoalsTab from "@/components/site/goals-tab";
 import HealthTab from "@/components/site/health-tab";
 import { Panel } from "@/components/site/panel";
@@ -35,6 +36,7 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { value: "general", label: "General" },
+  { value: "sources", label: "Sources" },
   { value: "audience", label: "Audience" },
   { value: "sessions", label: "Sessions" },
   { value: "goals", label: "Goals" },
@@ -144,7 +146,7 @@ export default function SitePage() {
         if (request !== requestRef.current) return;
         console.error("Loading site analytics failed:", error);
         // The first load has nothing to keep: show it empty, as before.
-        setData((shown) => shown ?? { pageViews: [], visits: [], events: [], engagement: [], linkEvents: [], webVitals: [], jsErrors: [], imported: null, markers: [], asOf });
+        setData((shown) => shown ?? { pageViews: [], visits: [], events: [], browserEvents: [], engagement: [], linkEvents: [], webVitals: [], jsErrors: [], imported: null, markers: [], asOf });
         setLoadError(range);
       } finally {
         if (request === requestRef.current) {
@@ -304,7 +306,24 @@ export default function SitePage() {
               markers={data.markers}
               onMarkersChange={(markers) => setData({ ...data, markers })}
               belowChart={<ExpectedTrafficPanel domain={domain} />}
+              onOpenSources={() => setTab("sources")}
             />
+          </TabsContent>
+          <TabsContent aria-busy={loading?.kind === "period" || undefined} value="sources">
+            {placeholders ? (
+              <TabLoading />
+            ) : (
+              <SourcesTab
+                visits={data.visits}
+                pageViews={data.pageViews}
+                engagement={data.engagement}
+                browserEvents={data.browserEvents}
+                timeframe={timeframe}
+                asOf={data.asOf}
+                websiteId={websiteId}
+                onShowGeneral={() => setTab("general")}
+              />
+            )}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="audience">
             {placeholders ? <TabLoading /> : websiteId && <AudienceTab domain={domain} websiteId={websiteId} timeframe={timeframe} asOf={data.asOf} />}
@@ -325,7 +344,7 @@ export default function SitePage() {
             {placeholders ? <TabLoading /> : <ErrorsTab errors={data.jsErrors} asOf={data.asOf} onOpenSession={openSession} />}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="custom-events">
-            <EventsTab events={data.events} />
+            <EventsTab events={data.events} browserEvents={data.browserEvents} pageViews={data.pageViews} timeframe={timeframe} asOf={data.asOf} />
           </TabsContent>
           <TabsContent value="discuss">{user && <DiscussWorkspace user={user} domains={[domain]} initialThreadId={threadId} />}</TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="settings">
