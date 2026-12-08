@@ -347,7 +347,7 @@ export default function WorldMap({ centroids, countries, selected, onSelect, onH
             highlight !== null && c.step !== highlight && "!opacity-30"
           )}
         >
-          <Image src={`https://flagcdn.com/w40/${c.code.toLowerCase()}.png`} alt="" width={16} height={12} className="h-3 w-4 rounded-[2px] object-cover" />
+          <Image src={`https://flagcdn.com/${c.code.toLowerCase()}.svg`} alt="" width={16} height={12} className="h-3 w-4 rounded-[2px] object-cover" />
           {c.value.toLocaleString("en-US")}
           <span aria-hidden className="absolute left-1/2 top-full h-1.5 w-px -translate-x-1/2 bg-neutral-400/70" />
         </button>

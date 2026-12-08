@@ -45,7 +45,7 @@ export default function CountriesTable({ summary, metric, selected, onSelect }: 
                     className="w-full truncate text-left text-neutral-200 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span className="flex items-center gap-2">
-                      <Image src={`https://flagcdn.com/w40/${c.code.toLowerCase()}.png`} alt="" width={20} height={15} className="h-[15px] w-5 shrink-0 rounded-[2px] object-cover" />
+                      <Image src={`https://flagcdn.com/${c.code.toLowerCase()}.svg`} alt="" width={20} height={15} className="h-[15px] w-5 shrink-0 rounded-[2px] object-cover" />
                       <span className="truncate">{c.name}</span>
                       {!c.drawn && <span className="shrink-0 text-xs text-neutral-500">(not on map)</span>}
                     </span>
