@@ -3,10 +3,12 @@
 import { ShieldCheck } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { REGEXP_ONLY_DIGITS } from "input-otp";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@/components/ui/input-otp";
 import useUser from "@/hooks/useUser";
 import { supabase } from "@/lib/supabase";
 import { cleanCode } from "@/lib/two-step";
@@ -80,18 +82,29 @@ function CodeStep() {
               <label htmlFor="code" className="text-sm font-medium text-card-foreground">
                 6-digit code
               </label>
-              <Input
+              <InputOTP
                 id="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
                 autoFocus
-                maxLength={9}
-                placeholder="123 456"
+                maxLength={6}
+                pattern={REGEXP_ONLY_DIGITS}
+                pasteTransformer={(text) => text.replace(/\D/g, "")}
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
+                onChange={setCode}
                 disabled={busy}
-                className={`${glassInput} text-center text-lg tracking-[0.3em]`}
-              />
+                containerClassName="justify-center"
+              >
+                <InputOTPGroup>
+                  <InputOTPSlot index={0} />
+                  <InputOTPSlot index={1} />
+                  <InputOTPSlot index={2} />
+                </InputOTPGroup>
+                <InputOTPSeparator />
+                <InputOTPGroup>
+                  <InputOTPSlot index={3} />
+                  <InputOTPSlot index={4} />
+                  <InputOTPSlot index={5} />
+                </InputOTPGroup>
+              </InputOTP>
             </div>
             <Button
               type="submit"

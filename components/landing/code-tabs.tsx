@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Copy } from "lucide-react";
 import { useState } from "react";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { oneDark, SyntaxHighlighter } from "@/lib/syntax-highlighter";
 import { cn } from "@/lib/utils";
 
@@ -16,12 +16,11 @@ export interface CodeSample {
 /** A titled code window with one tab per sample and a copy button. */
 export default function CodeTabs({ title, samples }: { title: string; samples: CodeSample[] }) {
   const [active, setActive] = useState(0);
-  const { toast } = useToast();
   const sample = samples[active];
 
   async function copy() {
     await navigator.clipboard.writeText(sample.code);
-    toast({ title: "Copied to clipboard", description: `${title} code for ${sample.label}.`, duration: 2000 });
+    toast.success("Copied to clipboard", { description: `${title} code for ${sample.label}.`, duration: 2000 });
   }
 
   return (

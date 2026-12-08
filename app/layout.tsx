@@ -4,7 +4,7 @@ import AnimatedBackground from "@/components/animated-background";
 import Footer from "@/components/footer";
 import Header from "@/components/header";
 import SelfTracking from "@/components/self-tracking";
-import { Toaster } from "@/components/ui/toaster";
+import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 const body = Geist({ subsets: ["latin"] });
