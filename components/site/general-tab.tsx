@@ -12,8 +12,10 @@ import {
   ExternalLink,
   Globe,
   History,
+  Languages,
   MapPin,
   Monitor,
+  MonitorSmartphone,
   MousePointerClick,
   Smartphone,
   Timer,
@@ -47,6 +49,7 @@ import {
   topOperatingSystems,
   topPages,
   topSources,
+  UNKNOWN,
 } from "@/lib/analytics";
 import { flagUrl } from "@/lib/countries";
 import { type ChangeKind, changeOf, hasPreviousData } from "@/lib/compare";
@@ -72,6 +75,7 @@ import {
 } from "@/lib/imported";
 import type { Marker, SharedMarker } from "@/lib/markers";
 import { getActiveUsers } from "@/lib/queries";
+import { languageName, screenLabel } from "@/lib/screen-language";
 import { NOT_SET } from "@/lib/sources-report";
 import { type SparkMetric, sparkBuckets, sparkHeights, sparkSummary, sparkValue } from "@/lib/sparkline";
 import { isHourly, timeframeStart, withinTimeframe } from "@/lib/timeframe";
@@ -179,6 +183,7 @@ export default function GeneralTab({
   asOf,
   loading = false,
   onOpenSources,
+  onOpenPages,
 }: {
   domain: string;
   pageViews: PageView[];
@@ -204,6 +209,8 @@ export default function GeneralTab({
   loading?: boolean;
   /** Owner view: the sources card links to the Sources tab. */
   onOpenSources?: () => void;
+  /** Owner view: the pages card links to the Pages tab. */
+  onOpenPages?: () => void;
 }) {
   const [filters, setFilters] = useUrlFilters();
   // Filters narrow every number, chart and card to the matching sessions, in both periods.
@@ -458,7 +465,19 @@ export default function GeneralTab({
       {belowChart && <div className="my-6">{belowChart}</div>}
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <RankedList loading={loading} title="Top Pages" icon={BarChart2} rows={filterable("page", pageRows)} />
+        <RankedList
+          loading={loading}
+          title="Top Pages"
+          icon={BarChart2}
+          rows={filterable("page", pageRows)}
+          action={
+            onOpenPages && (
+              <Button variant="secondary" size="sm" className="h-6 text-xs" onClick={onOpenPages}>
+                Full report
+              </Button>
+            )
+          }
+        />
         <RankedList
           loading={loading}
           title="Top Visit Sources"
@@ -495,6 +514,25 @@ export default function GeneralTab({
         <RankedList loading={loading} title="Operating Systems" icon={Monitor} rows={filterable("os", withIcon(mergeTally(topOperatingSystems(pageViews), lists.os), osIcon))} />
         <RankedList loading={loading} title="Device Types" icon={Smartphone} donut rows={filterable("device", withIcon(mergeTally(topDevices(pageViews), lists.device), deviceIcon, capitalize))} />
         <RankedList loading={loading} title="Browsers" icon={Globe} donut rows={filterable("browser", withIcon(mergeTally(topBrowsers(pageViews), lists.browser), browserIcon))} />
+        <RankedList
+          loading={loading}
+          title="Screen Sizes"
+          icon={MonitorSmartphone}
+          rows={filterable("screen", tally(pageViews, (v) => v.screen_size || UNKNOWN).map(({ label, count }) => ({ key: label, count, content: screenLabel(label) })))}
+        />
+        <RankedList
+          loading={loading}
+          title="Languages"
+          icon={Languages}
+          rows={filterable(
+            "language",
+            tally(pageViews, (v) => v.language || UNKNOWN).map(({ label, count }) => ({
+              key: label,
+              count,
+              content: <span title={label === UNKNOWN ? undefined : label}>{languageName(label)}</span>,
+            }))
+          )}
+        />
         {linkEvents && (
           <>
             <RankedList

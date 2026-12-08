@@ -93,6 +93,8 @@
     operatingSystem: operatingSystem(),
     deviceType: deviceType(),
     browserName: browserName(),
+    screenSize: screen.width + "x" + screen.height,
+    language: navigator.language,
   };
 
   // localStorage can be blocked (privacy settings, sandboxed frames); fall back to

@@ -62,7 +62,7 @@ interface SessionFacts {
   goal: boolean;
 }
 
-function sessionFacts(
+export function sessionFacts(
   pageViews: PageView[],
   engagement: Engagement[],
   browserEvents: BrowserEvent[],
@@ -91,7 +91,7 @@ function sessionFacts(
 
 const ratio = (part: number, whole: number) => (whole ? part / whole : null);
 
-function summarize(key: string, visits: Visit[], facts: Map<string, SessionFacts>): SourceRow {
+export function summarize(key: string, visits: Pick<Visit, "client_session_id">[], facts: Map<string, SessionFacts>): SourceRow {
   let engaged = 0;
   let goalVisits = 0;
   let ms = 0;

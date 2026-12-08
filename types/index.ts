@@ -24,6 +24,8 @@ export interface PageView {
   device_type?: string;
   browser_name?: string;
   client_session_id?: string | null; // the tracking script's session id; null on rows from before it was sent
+  screen_size?: string | null; // "1920x1080" (migration 034); null on older rows
+  language?: string | null; // the browser's language tag, "en-US" (migration 034); null on older rows
 }
 
 /** One row per browser session (`visits`); `website_id` holds the domain. */
