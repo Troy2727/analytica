@@ -51,6 +51,10 @@ const TABS = [
   { value: "settings", label: "Settings" },
 ];
 
+/** Tabs a teammate (can view) doesn't get: they change settings or are the owner's own. */
+const OWNER_TABS = new Set(["health", "discuss", "settings"]);
+const VIEWER_TABS = TABS.filter((t) => !OWNER_TABS.has(t.value));
+
 // Loads faster than this never show placeholders, so they don't flicker.
 const PLACEHOLDER_DELAY_MS = 150;
 
@@ -64,6 +68,7 @@ export default function SitePage() {
 
   const [owned, setOwned] = useState<boolean | null>(null);
   const [websiteId, setWebsiteId] = useState<string | null>(null);
+  const [isOwner, setIsOwner] = useState(false); // false: a teammate who can view
   const [timeframe, setTimeframe] = useState("0");
   const [zone, setZone] = useState("UTC");
   // The date range picker's choice for the period on screen (kept in the address).
@@ -116,14 +121,16 @@ export default function SitePage() {
 
   useEffect(() => {
     if (!user) return;
+    // Your own site, or one you were invited to view (RLS returns only those).
     supabase
       .from("websites")
-      .select("id, timezone")
+      .select("id, timezone, user_id")
       .eq("name", domain)
-      .eq("user_id", user.id)
-      .maybeSingle()
-      .then(({ data: site, error }) => {
+      .order("created_at", { ascending: true })
+      .then(({ data: sites, error }) => {
+        const site = sites?.find((s) => s.user_id === user.id) ?? sites?.[0];
         setOwned(Boolean(site) && !error);
+        setIsOwner(site?.user_id === user.id);
         setWebsiteId(site?.id ?? null);
         if (site?.timezone) setZone(site.timezone);
         if (!site || error) router.push("/dashboard");
@@ -227,6 +234,9 @@ export default function SitePage() {
     window.history.replaceState(null, "", url);
   }, []);
 
+  // A teammate asked for an owner-only tab (?tab=discuss, ?import=): show General instead.
+  if (owned && !isOwner && OWNER_TABS.has(tab)) setTab("general");
+
   if (!owned || !data) return owned === false ? null : <Loading text="Getting your data..." />;
   // Only a site with no traffic ever gets the install screen; an empty shorter
   // timeframe shows the General tab's "no analytics" message instead.
@@ -258,7 +268,7 @@ export default function SitePage() {
               <CommandMenu
                 userId={user.id}
                 domain={domain}
-                tabs={TABS}
+                tabs={isOwner ? TABS : VIEWER_TABS}
                 onTab={setTab}
                 onTimeframe={(value) => applyRange({ choice: { preset: presetFor(value) }, compare: range.compare })}
                 onRefresh={refresh}
@@ -303,7 +313,7 @@ export default function SitePage() {
         <Tabs value={tab} onValueChange={setTab} className="w-full">
           <div className="relative">
           <TabsList className="mb-2 w-full justify-start overflow-x-auto border border-navy-900 bg-navy-900/30 p-1 backdrop-blur-sm">
-            {TABS.map((tab) => (
+            {(isOwner ? TABS : VIEWER_TABS).map((tab) => (
               <TabsTrigger
                 key={tab.value}
                 value={tab.value}
@@ -334,7 +344,7 @@ export default function SitePage() {
               loading={placeholders}
               imported={data.imported}
               markers={data.markers}
-              onMarkersChange={(markers) => setData({ ...data, markers })}
+              onMarkersChange={isOwner ? (markers) => setData({ ...data, markers }) : undefined}
               belowChart={<ExpectedTrafficPanel domain={domain} />}
               onOpenSources={() => setTab("sources")}
               onOpenPages={() => setTab("pages")}
@@ -378,24 +388,30 @@ export default function SitePage() {
             {placeholders ? <TabLoading /> : <SessionsTab rows={data} sessionId={sessionId} onOpen={openSession} />}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="goals">
-            {placeholders ? <TabLoading /> : websiteId && <GoalsTab websiteId={websiteId} domain={domain} pageViews={data.pageViews} />}
+            {placeholders ? <TabLoading /> : websiteId && <GoalsTab websiteId={websiteId} domain={domain} pageViews={data.pageViews} readOnly={!isOwner} />}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="performance">
             {placeholders ? <TabLoading /> : <PerformanceTab domain={domain} webVitals={data.webVitals} />}
           </TabsContent>
-          <TabsContent aria-busy={loading?.kind === "period" || undefined} value="health">
-            <HealthTab domain={domain} />
-          </TabsContent>
+          {isOwner && (
+            <TabsContent aria-busy={loading?.kind === "period" || undefined} value="health">
+              <HealthTab domain={domain} />
+            </TabsContent>
+          )}
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="errors">
             {placeholders ? <TabLoading /> : <ErrorsTab errors={data.jsErrors} asOf={data.asOf} onOpenSession={openSession} />}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="custom-events">
             <EventsTab events={data.events} browserEvents={data.browserEvents} pageViews={data.pageViews} timeframe={timeframe} asOf={data.asOf} />
           </TabsContent>
-          <TabsContent value="discuss">{user && <DiscussWorkspace user={user} domains={[domain]} initialThreadId={threadId} />}</TabsContent>
-          <TabsContent aria-busy={loading?.kind === "period" || undefined} value="settings">
-            <SettingsTab domain={domain} importReturn={importReturn} />
-          </TabsContent>
+          {isOwner && (
+            <>
+              <TabsContent value="discuss">{user && <DiscussWorkspace user={user} domains={[domain]} initialThreadId={threadId} />}</TabsContent>
+              <TabsContent aria-busy={loading?.kind === "period" || undefined} value="settings">
+                <SettingsTab domain={domain} importReturn={importReturn} />
+              </TabsContent>
+            </>
+          )}
         </Tabs>
       </div>
     </div>

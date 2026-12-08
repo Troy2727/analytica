@@ -154,17 +154,17 @@ async function loadSites(db: Db): Promise<Site[]> {
     if (!data || data.length < 1000) break;
   }
 
-  const discordIds = new Map<string, string | null>();
+  const accounts = new Map<string, { discordId: string | null; email: string | null }>();
   for (const ids of chunks([...new Set(websites.map((w) => w.user_id))])) {
-    const { data, error } = await db.from("users").select("id, discord_id").in("id", ids);
+    const { data, error } = await db.from("users").select("id, discord_id, email").in("id", ids);
     if (error) throw error;
-    for (const u of data ?? []) discordIds.set(u.id, u.discord_id || null);
+    for (const u of data ?? []) accounts.set(u.id, { discordId: u.discord_id || null, email: u.email || null });
   }
 
   const sites = new Map<string, Owner[]>();
   for (const w of websites) {
     const owners = sites.get(w.name) ?? [];
-    owners.push({ userId: w.user_id, discordId: discordIds.get(w.user_id) ?? null });
+    owners.push({ userId: w.user_id, discordId: accounts.get(w.user_id)?.discordId ?? null, email: accounts.get(w.user_id)?.email ?? null });
     sites.set(w.name, owners);
   }
   return [...sites].map(([domain, owners]) => ({ domain, owners }));
@@ -271,7 +271,7 @@ async function run(now: number) {
       }
 
       if (!embed || !settingsOf(site.domain).uptime_alerts) continue;
-      const delivery = await deliver(site.owners, embed);
+      const delivery = await deliver(site.owners, embed, { email: settingsOf(site.domain).email_alerts });
       if (inserted) await db.from("uptime_events").update({ delivery }).eq("id", inserted.id);
     } catch (error) {
       console.error(`Status change handling failed for ${site.domain}:`, error);

@@ -25,7 +25,7 @@ function Counter({ icon: Icon, label, total, lastDay }: { icon: LucideIcon; labe
 }
 
 /** Dashboard tile for one website; opens its analytics page. */
-export function WebsiteCard({ site }: { site: WebsiteSummary }) {
+export function WebsiteCard({ site, shared = false }: { site: WebsiteSummary; shared?: boolean }) {
   return (
     <Link href={`/site/${site.name}`} className="block">
       <Card className="group relative overflow-hidden border border-blue-400/20 bg-gradient-to-br from-blue-900/20 to-black px-4 pb-2 ring-blue-400/40 transition-all duration-300 hover:ring">
@@ -37,6 +37,7 @@ export function WebsiteCard({ site }: { site: WebsiteSummary }) {
           <CardTitle className="bg-gradient-to-r from-neutral-50 to-neutral-400 bg-clip-text text-base font-medium text-transparent">
             {site.name}
           </CardTitle>
+          {shared && <span className="ml-auto mr-2 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-300">Can view</span>}
           <Globe className="h-4 w-4 text-neutral-400 transition-transform duration-500 group-hover:rotate-12 group-hover:text-primary/80" />
         </CardHeader>
         <CardContent className="relative grid grid-cols-2 gap-4">

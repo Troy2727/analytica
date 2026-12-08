@@ -2,6 +2,7 @@
 // analytics, records every fired alert in alert_events, and DMs the owners.
 // Called by /api/monitor every 15 minutes; the weekly summary on Monday 09:00 UTC.
 
+import { randomUUID } from "node:crypto";
 import type { APIEmbed } from "discord-api-types/v10";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -22,11 +23,14 @@ import {
   type ErrorGroupCount,
   type WeeklySiteSummary,
 } from "@/lib/alerts";
+import { alertEmail } from "@/lib/alert-email";
 import { allRows } from "@/lib/all-rows";
 import { changeOf } from "@/lib/compare";
 import { sendDiscordDm } from "@/lib/discord";
+import { sendEmail } from "@/lib/email";
 import { burnKey, checkBurn, HEALTH, remainingBudget, type HealthTarget, type SeriesPoint } from "@/lib/health-targets";
 import { alertSpan, detectBelowRange, toHourly, type HourRow } from "@/lib/traffic-forecast";
+import { isDryRun, isEmailConfigured } from "@/lib/report-delivery";
 import { formatUptime, toWindows } from "@/lib/uptime";
 import { enqueueWebhookEvent } from "@/lib/webhook-queue";
 import { formatVital, percentile, valuesOf, VITAL_KEYS, VITALS, type VitalKey } from "@/lib/web-vitals";
@@ -38,29 +42,37 @@ const DAY = 24 * HOUR;
 export interface Owner {
   userId: string;
   discordId: string | null;
+  email?: string | null; // the account's address, for email alerts
 }
 export interface Site {
   domain: string;
   owners: Owner[];
 }
 
-/** DM every owner who linked Discord. "sent" if at least one DM went out. */
-export async function deliver(owners: Owner[], embed: APIEmbed): Promise<Exclude<Delivery, "capped">> {
-  const recipients = owners.filter((o) => o.discordId);
-  if (!recipients.length) return "no_discord";
-  const token = process.env.DISCORD_BOT_TOKEN;
-  if (!token) {
-    console.error("Alert not delivered: DISCORD_BOT_TOKEN is not configured");
-    return "failed";
-  }
+/**
+ * DM every owner who linked Discord and, with `email` (the site's Email alerts
+ * switch) and email set up, email every owner. "sent" if at least one went out;
+ * "no_discord" when there was nowhere to send it.
+ */
+export async function deliver(owners: Owner[], embed: APIEmbed, { email = false }: { email?: boolean } = {}): Promise<Exclude<Delivery, "capped">> {
+  const discord = owners.filter((o) => o.discordId);
+  const mailed = email && (isEmailConfigured() || isDryRun()) ? owners.filter((o) => o.email) : [];
+  if (!discord.length && !mailed.length) return "no_discord";
   let sent = false;
-  for (const owner of recipients) {
+  const token = process.env.DISCORD_BOT_TOKEN;
+  if (discord.length && !token) console.error("Alert DM not sent: DISCORD_BOT_TOKEN is not configured");
+  for (const owner of token ? discord : []) {
     try {
-      await sendDiscordDm(owner.discordId!, embed, token);
+      await sendDiscordDm(owner.discordId!, embed, token!);
       sent = true;
     } catch (error) {
       console.error("Alert DM failed:", error instanceof Error ? error.message : error);
     }
+  }
+  const message = mailed.length ? alertEmail(embed) : null;
+  for (const owner of mailed) {
+    const outcome = await sendEmail({ to: owner.email!, ...message!, idempotencyKey: `alert:${randomUUID()}` });
+    if (outcome === "sent" || outcome === "dry_run") sent = true;
   }
   return sent ? "sent" : "failed";
 }
@@ -196,7 +208,7 @@ export async function evaluateSite(
       console.error(`Queueing the webhook for ${domain} failed:`, error);
     }
     if (capped) return;
-    const delivery = await deliver(site.owners, buildAlertEmbed(input, at));
+    const delivery = await deliver(site.owners, buildAlertEmbed(input, at), { email: settings.email_alerts });
     if (delivery !== "failed") await db.from("alert_events").update({ delivery }).eq("id", inserted.id);
   }
 
@@ -436,7 +448,8 @@ export async function sendWeeklySummaries(
 
   const deliveries = new Map<string, Exclude<Delivery, "capped">>();
   for (const { owner, sites: ownerSites } of byOwner.values()) {
-    const delivery = await deliver([owner], buildWeeklyEmbed(ownerSites, iso(now)));
+    const email = ownerSites.some((s) => settingsOf(s.domain).email_alerts);
+    const delivery = await deliver([owner], buildWeeklyEmbed(ownerSites, iso(now)), { email });
     for (const s of ownerSites) if (deliveries.get(s.domain) !== "sent") deliveries.set(s.domain, delivery);
   }
   for (const row of (inserted ?? []) as { id: string; domain: string }[]) {

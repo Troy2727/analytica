@@ -51,20 +51,22 @@ function readStoredFunnel(domain: string): string | null {
   }
 }
 
-function EmptyState({ icon: Icon, text, action, onAction }: { icon: typeof Target; text: string; action: string; onAction: () => void }) {
+function EmptyState({ icon: Icon, text, action, onAction }: { icon: typeof Target; text: string; action: string; onAction?: () => void }) {
   return (
     <div className="flex flex-col items-center gap-4 py-10 text-center">
       <Icon className="h-8 w-8 text-neutral-500" />
       <p className="text-sm text-neutral-300">{text}</p>
-      <Button onClick={onAction} className="bg-gradient-to-r from-blue-400 to-emerald-400 text-navy-950 hover:opacity-90">
-        {action}
-      </Button>
+      {onAction && (
+        <Button onClick={onAction} className="bg-gradient-to-r from-blue-400 to-emerald-400 text-navy-950 hover:opacity-90">
+          {action}
+        </Button>
+      )}
     </div>
   );
 }
 
-/** Owner-only Goals tab: goal conversions and funnels over the loaded page views. */
-export default function GoalsTab({ websiteId, domain, pageViews }: { websiteId: string; domain: string; pageViews: PageView[] }) {
+/** Goals tab: goal conversions and funnels over the loaded page views. `readOnly` (teammates) hides adding, editing and deleting. */
+export default function GoalsTab({ websiteId, domain, pageViews, readOnly = false }: { websiteId: string; domain: string; pageViews: PageView[]; readOnly?: boolean }) {
   const [defs, setDefs] = useState<Definitions>({ status: "loading" });
   const [view, setView] = useState<"goals" | "funnels">("goals");
   const [editing, setEditing] = useState<Editing>(null);
@@ -141,7 +143,7 @@ export default function GoalsTab({ websiteId, domain, pageViews }: { websiteId: 
         { label: "Total", value: g.total.toLocaleString("en-US"), suffix: "total" },
         { label: "CR", value: formatRate(g.rate), suffix: "CR" },
       ],
-      actions: (
+      actions: readOnly ? undefined : (
         <>
           <button type="button" className={iconButton} aria-label={`Edit goal ${goal.name}`} onClick={() => setEditing({ kind: "goal", item: goal })}>
             <Pencil className="h-4 w-4" />
@@ -175,7 +177,7 @@ export default function GoalsTab({ websiteId, domain, pageViews }: { websiteId: 
             </button>
           ))}
         </div>
-        {defs.status === "ready" && (
+        {defs.status === "ready" && !readOnly && (
           <div className="flex items-center gap-2">
             {atLimit && (
               <span className="text-xs text-neutral-500">
@@ -236,7 +238,7 @@ export default function GoalsTab({ websiteId, domain, pageViews }: { websiteId: 
               icon={Target}
               text="Measure how often visitors reach a page that matters"
               action="Create your first goal"
-              onAction={() => setEditing({ kind: "goal", item: null })}
+              onAction={readOnly ? undefined : () => setEditing({ kind: "goal", item: null })}
             />
           }
         />
@@ -260,7 +262,7 @@ export default function GoalsTab({ websiteId, domain, pageViews }: { websiteId: 
                   </SelectContent>
                 </Select>
                 <FunnelMeta stats={stats} />
-                <div className="flex sm:ml-auto">
+                <div className={cn("flex sm:ml-auto", readOnly && "hidden")}>
                   <button type="button" className={iconButton} aria-label={`Edit funnel ${funnel.name}`} onClick={() => setEditing({ kind: "funnel", item: funnel })}>
                     <Pencil className="h-4 w-4" />
                   </button>
@@ -278,7 +280,7 @@ export default function GoalsTab({ websiteId, domain, pageViews }: { websiteId: 
               icon={Filter}
               text="See where visitors drop off between pages"
               action="Create your first funnel"
-              onAction={() => setEditing({ kind: "funnel", item: null })}
+              onAction={readOnly ? undefined : () => setEditing({ kind: "funnel", item: null })}
             />
           )}
         </Panel>
