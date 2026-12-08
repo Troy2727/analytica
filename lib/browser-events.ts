@@ -24,19 +24,21 @@ export function parseBrowserEvent(body: { name?: unknown; props?: unknown }): { 
   const name = typeof body.name === "string" ? body.name.trim() : "";
   if (!NAME.test(name)) return null;
 
-  const props: Record<string, PropValue> = {};
+  // Keys come from the visitor: collect them in a Map so a key like "__proto__"
+  // can't reach an object's prototype; Object.fromEntries makes plain own properties.
+  const props = new Map<string, PropValue>();
   if (body.props && typeof body.props === "object" && !Array.isArray(body.props)) {
     for (const [rawKey, value] of Object.entries(body.props)) {
-      if (Object.keys(props).length >= MAX_PROPS) break;
+      if (props.size >= MAX_PROPS) break;
       const key = rawKey.trim();
       if (!key || key.length > MAX_KEY) continue;
       if (typeof value === "string") {
         const v = value.trim().slice(0, MAX_VALUE);
-        if (v) props[key] = v;
+        if (v) props.set(key, v);
       } else if ((typeof value === "number" && Number.isFinite(value)) || typeof value === "boolean") {
-        props[key] = value;
+        props.set(key, value);
       }
     }
   }
-  return { name, props };
+  return { name, props: Object.fromEntries(props) };
 }

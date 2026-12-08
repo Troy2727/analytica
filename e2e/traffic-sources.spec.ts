@@ -64,6 +64,11 @@ test("browser event names and details are checked", () => {
   const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`k${i}`, i]));
   expect(Object.keys(parseBrowserEvent({ name: "many", props: many })!.props)).toHaveLength(25);
   expect(parseBrowserEvent({ name: "long", props: { v: "y".repeat(300) } })!.props.v).toHaveLength(100);
+  // A "__proto__" detail is kept as a plain value and never changes the object's prototype.
+  const sneaky = parseBrowserEvent({ name: "sneaky", props: JSON.parse('{"__proto__": {"admin": true}, "plan": "pro"}') })!;
+  expect(Object.getPrototypeOf(sneaky.props)).toBe(Object.prototype);
+  expect(sneaky.props).toEqual({ plan: "pro" });
+  expect((sneaky.props as Record<string, unknown>).admin).toBeUndefined();
 });
 
 const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 12, minutes)).toISOString();
