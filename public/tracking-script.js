@@ -29,6 +29,9 @@
  *   window.your_tracking("signup", { props: { plan: "pro" }, callback: fn })
  * Names are 1-40 letters, digits, spaces or underscores. Calls made before this
  * script loads can be queued in window.your_tracking.q.
+ *
+ * Open any page once with ?analytica=ignore to stop counting that browser
+ * (?analytica=track undoes it). Known bots are dropped by the server.
  */
 (function () {
   "use strict";
@@ -115,7 +118,42 @@
 
   var sessionId = load(KEY_ID);
 
+  // A site owner can stop counting their own browser: opening any page with
+  // ?analytica=ignore sets a flag in this browser, ?analytica=track removes it.
+  var KEY_IGNORE = "analytica_ignore";
+  var ask = query.get("analytica");
+  if (ask === "ignore" || ask === "track") {
+    try {
+      if (ask === "ignore") localStorage.setItem(KEY_IGNORE, "1");
+      else localStorage.removeItem(KEY_IGNORE);
+    } catch {
+      // blocked: nothing to remember
+    }
+    notice(ask === "ignore" ? "Analytica won't count visits from this browser." : "Analytica counts visits from this browser again.");
+  }
+  var ignored = load(KEY_IGNORE) === "1";
+
+  function notice(text) {
+    var show = function () {
+      var box = document.createElement("div");
+      box.setAttribute("role", "status");
+      box.textContent = text;
+      box.style.cssText =
+        "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;padding:10px 16px;border-radius:10px;background:#0b1530;color:#fff;font:14px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35)";
+      document.body.appendChild(box);
+      setTimeout(function () {
+        box.remove();
+      }, 5000);
+    };
+    if (document.body) show();
+    else document.addEventListener("DOMContentLoaded", show);
+  }
+
   function post(payload, options) {
+    if (ignored) {
+      if (options && typeof options.callback === "function") options.callback();
+      return;
+    }
     try {
       var request = new XMLHttpRequest();
       request.open("POST", ENDPOINT, true);
@@ -136,6 +174,7 @@
   // For sends while the page may be unloading: keepalive outlives the page, and a
   // text/plain body skips the CORS preflight.
   function postKeepalive(payload) {
+    if (ignored) return;
     if (typeof fetch !== "function") return post(payload);
     try {
       fetch(ENDPOINT, {

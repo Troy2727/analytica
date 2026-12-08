@@ -3,7 +3,7 @@
 
 import { type Bucket, bucketStart, buildBuckets } from "@/lib/buckets";
 import { addImportedDays, type ImportedDay } from "@/lib/imported";
-import { isHourly, timeframeStart, withinTimeframe } from "@/lib/timeframe";
+import { isHourly, timeframeEnd, timeframeStart, timeframeUntil, withinTimeframe } from "@/lib/timeframe";
 import type { PageView, Visit } from "@/types";
 
 export type SparkMetric = "visits" | "pageViews" | "bounceRate" | "visitDuration" | "pagesPerSession";
@@ -86,7 +86,7 @@ export function sparkBuckets({
 
   const windowStart = timeframeStart(timeframe, now);
   const first = windowStart ? bucketStart(windowStart.toISOString(), hourly) : filled[0]?.start;
-  const last = windowStart ? bucketStart(new Date(now).toISOString(), hourly) : filled[filled.length - 1]?.start;
+  const last = windowStart ? bucketStart(new Date(timeframeUntil(timeframe) === null ? now : timeframeEnd(timeframe, now) - 1).toISOString(), hourly) : filled[filled.length - 1]?.start;
   if (first === undefined || last === undefined) return [];
 
   const buckets: Bucket[] = [];

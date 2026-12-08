@@ -1,6 +1,7 @@
 // Pure data helpers for the Audience tab (visitor map + busiest-times heatmap).
 import { countryCodeOf } from "@/lib/countries";
-import { TIMEFRAMES } from "@/lib/timeframe";
+import { formatRange } from "@/lib/format";
+import { TIMEFRAMES, timeframeEnd, timeframeStart } from "@/lib/timeframe";
 
 export type Metric = "views" | "sessions";
 
@@ -211,5 +212,7 @@ export function shareLabel(percent: number): string {
 }
 
 export function periodLabel(timeframe: string): string {
-  return TIMEFRAMES.find((t) => t.value === timeframe)?.label ?? timeframe;
+  const label = TIMEFRAMES.find((t) => t.value === timeframe)?.label;
+  const start = timeframeStart(timeframe);
+  return label ?? (start ? formatRange(start.getTime(), timeframeEnd(timeframe)) : timeframe);
 }

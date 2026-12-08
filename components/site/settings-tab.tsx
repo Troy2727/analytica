@@ -7,6 +7,7 @@ import { CardContent, CardDescription, CardHeader, CardTitle } from "@/component
 import InstallSnippet from "@/components/install-snippet";
 import AlertsPanel from "@/components/site/alerts-panel";
 import DeleteWebsiteButton from "@/components/site/delete-website-button";
+import ExcludedTrafficPanel from "@/components/site/excluded-traffic-panel";
 import ImportPanel from "@/components/site/import-panel";
 import DeployMarkersPanel from "@/components/site/deploy-markers-panel";
 import WebhooksPanel from "@/components/site/webhooks-panel";
@@ -132,6 +133,8 @@ export default function SettingsTab({ domain, importReturn }: { domain: string; 
       </Panel>
 
       <TimezoneSetting domain={domain} />
+
+      <ExcludedTrafficPanel domain={domain} />
 
       <ShareLinkPanel domain={domain} />
 

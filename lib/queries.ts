@@ -3,7 +3,7 @@
 
 import { allRows } from "@/lib/all-rows";
 import { supabase } from "@/lib/supabase";
-import { timeframeStart } from "@/lib/timeframe";
+import { timeframeStart, timeframeUntil } from "@/lib/timeframe";
 import type { CountryRow, HeatRow } from "@/lib/audience";
 import type { ImportedSummary } from "@/lib/imported";
 import type { Marker } from "@/lib/markers";
@@ -29,37 +29,44 @@ export interface SiteData {
 /** Page views and visits within the timeframe, plus every custom event, for one domain. */
 export async function getSiteData(domain: string, timeframe: string, asOf = Date.now()): Promise<SiteData> {
   const since = timeframeStart(timeframe, asOf)?.toISOString();
+  // Calendar ranges that end before now (Yesterday, a custom range) also get an upper bound.
+  const untilMs = timeframeUntil(timeframe);
+  const until = untilMs === null ? undefined : new Date(untilMs).toISOString();
+  // Applies the period's bounds to a query on a timestamp column.
+  const bounded = <Q extends { gte: (c: string, v: string) => Q; lt: (c: string, v: string) => Q }>(q: Q, column = "created_at"): Q => {
+    const from = since ? q.gte(column, since) : q;
+    return until ? from.lt(column, until) : from;
+  };
 
   const views = () => {
     const q = supabase.from("page_views").select("*").eq("domain", domain).order("id");
-    return (since ? q.gte("created_at", since) : q).returns<PageView[]>();
+    return bounded(q).returns<PageView[]>();
   };
   const visits = () => {
     const q = supabase.from("visits").select("*").eq("website_id", domain).order("session_id");
-    return (since ? q.gte("created_at", since) : q).returns<Visit[]>();
+    return bounded(q).returns<Visit[]>();
   };
   const engagement = () => {
     const q = supabase.from("page_engagement").select("*").eq("domain", domain).order("id");
-    return (since ? q.gte("created_at", since) : q).returns<Engagement[]>();
+    return bounded(q).returns<Engagement[]>();
   };
   const links = () => {
     const q = supabase.from("link_events").select("*").eq("domain", domain).order("created_at", { ascending: false }).order("id");
-    return (since ? q.gte("created_at", since) : q).returns<LinkEvent[]>();
+    return bounded(q).returns<LinkEvent[]>();
   };
   const vitals = () => {
     const q = supabase.from("web_vitals").select("*").eq("domain", domain).order("id");
-    return (since ? q.gte("created_at", since) : q).returns<WebVital[]>();
+    return bounded(q).returns<WebVital[]>();
   };
   const errors = () => {
     const q = supabase.from("js_errors").select("*").eq("domain", domain).order("created_at", { ascending: false }).order("id");
-    return (since ? q.gte("created_at", since) : q).returns<JsError[]>();
+    return bounded(q).returns<JsError[]>();
   };
   const browserEvents = () => {
     const q = supabase.from("browser_events").select("*").eq("domain", domain).order("created_at").order("id");
-    return (since ? q.gte("created_at", since) : q).returns<BrowserEvent[]>();
+    return bounded(q).returns<BrowserEvent[]>();
   };
-  let markers = supabase.from("markers").select("id, at, label, kind, source, link").eq("domain", domain).order("at");
-  if (since) markers = markers.gte("at", since);
+  const markers = bounded(supabase.from("markers").select("id, at, label, kind, source, link").eq("domain", domain).order("at"), "at");
   const events = () =>
     supabase
       .from("events")
@@ -77,7 +84,7 @@ export async function getSiteData(domain: string, timeframe: string, asOf = Date
     allRows(links),
     allRows(vitals),
     allRows(errors),
-    getImportedSummary(domain, since ? Date.parse(since) : null, null),
+    getImportedSummary(domain, since ? Date.parse(since) : null, untilMs),
     markers.returns<Marker[]>(),
     allRows(browserEvents),
   ]);
@@ -231,7 +238,7 @@ export async function getAudienceData(domain: string, timeframe: string, asOf: n
   const range = {
     p_domain: domain,
     p_from: (timeframeStart(timeframe, asOf) ?? new Date(0)).toISOString(),
-    p_to: new Date(asOf + 1).toISOString(),
+    p_to: new Date(timeframeUntil(timeframe) ?? asOf + 1).toISOString(),
   };
   const [countries, heat] = await Promise.all([
     supabase.rpc("visitor_countries", range),
