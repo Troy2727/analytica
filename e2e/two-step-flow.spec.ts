@@ -57,8 +57,11 @@ test("turn on 2-step login in Settings", async ({ browser }) => {
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
   await page.goto("/settings");
   await page.getByRole("button", { name: "Turn on 2-step login" }).click();
+  await expect(page.getByRole("tab", { name: /Get an app/ })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByAltText("QR code to scan with your authenticator app")).toBeVisible();
   secret = (await page.locator("code").filter({ hasText: /^[A-Z2-7]{16,}$/ }).textContent())!.trim();
+  await page.getByRole("button", { name: "Next" }).click();
   await page.getByLabel("6-digit code from your app").fill("000000");
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByRole("status").filter({ hasText: "That code didn't work" })).toBeVisible();

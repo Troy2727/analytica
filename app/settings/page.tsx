@@ -1,6 +1,6 @@
 "use client";
 
-import { Key } from "lucide-react";
+import { BarChart3, BookOpen, Bot, Code, Key, MessageCircle, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import ApiExamples from "@/components/api-examples";
 import ConnectAi from "@/components/connect-ai";
@@ -12,6 +12,7 @@ import { DocsLink } from "@/components/site/panel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Sidebar, SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider } from "@/components/ui/sidebar";
 import { toast } from "sonner";
 import useUser from "@/hooks/useUser";
 import { supabase } from "@/lib/supabase";
@@ -22,15 +23,25 @@ const navyButton = "border border-navy-700 bg-navy-800 text-white hover:bg-navy-
 const outlineButton = "border-navy-700 bg-navy-900 text-white hover:bg-navy-800 hover:text-white";
 const field = "border-navy-700 bg-navy-800 text-neutral-200 focus:border-neutral-600";
 
+const SECTIONS = [
+  { id: "documentation", label: "Documentation", icon: BookOpen },
+  { id: "two-step", label: "2-step login", icon: ShieldCheck },
+  { id: "connect-ai", label: "AI apps", icon: Bot },
+  { id: "grafana", label: "Grafana", icon: BarChart3 },
+  { id: "discord", label: "Discord", icon: MessageCircle },
+  { id: "api-key-section", label: "API key", icon: Key },
+  { id: "usage", label: "Usage", icon: Code },
+];
+
 /** 40 random letters and digits (about 238 bits), from the browser's secure RNG. */
 function newApiKey(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, "").slice(0, 40);
 }
 
-function Section({ title, description, children }: { title: string; description?: React.ReactNode; children: React.ReactNode }) {
+function Section({ id, title, description, children }: { id: string; title: string; description?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <Card className="rounded-2xl border-blue-400/20 bg-gradient-to-br from-blue-900/20 to-black shadow-2xl backdrop-blur-xl">
+    <Card id={id} className="scroll-mt-28 rounded-2xl border-blue-400/20 bg-gradient-to-br from-blue-900/20 to-black shadow-2xl backdrop-blur-xl">
       <CardHeader>
         <CardTitle className="text-xl font-semibold text-neutral-100">{title}</CardTitle>
         {description && <CardDescription className="text-neutral-400">{description}</CardDescription>}
@@ -46,6 +57,25 @@ export default function SettingsPage() {
   const [account, setAccount] = useState<Partial<UserData> | null>(null);
   const [busy, setBusy] = useState(false);
   const [draftDiscordId, setDraftDiscordId] = useState<string | null>(null); // null = not editing
+  const [active, setActive] = useState(SECTIONS[0].id);
+  const loaded = !!account;
+
+  // Highlight the section in the upper part of the screen in the side menu.
+  useEffect(() => {
+    if (!loaded) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.find((e) => e.isIntersecting);
+        if (visible) setActive(visible.target.id);
+      },
+      { rootMargin: "-20% 0px -70% 0px" },
+    );
+    for (const { id } of SECTIONS) {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, [loaded]);
 
   useEffect(() => {
     if (!user) return;
@@ -103,8 +133,29 @@ export default function SettingsPage() {
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-10">
       <h1 className="mb-8 text-3xl font-bold text-white">API Settings</h1>
-      <div className="space-y-8">
+      <SidebarProvider className="min-h-0 items-start gap-8">
+        <Sidebar collapsible="none" aria-label="Settings sections" className="sticky top-28 hidden h-auto shrink-0 rounded-2xl border border-blue-400/20 md:flex">
+          <SidebarContent>
+            <SidebarGroup>
+              <SidebarGroupLabel>On this page</SidebarGroupLabel>
+              <SidebarMenu>
+                {SECTIONS.map(({ id, label, icon: Icon }) => (
+                  <SidebarMenuItem key={id}>
+                    <SidebarMenuButton asChild isActive={active === id}>
+                      <a href={`#${id}`}>
+                        <Icon />
+                        {label}
+                      </a>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroup>
+          </SidebarContent>
+        </Sidebar>
+      <div className="min-w-0 flex-1 space-y-8">
         <Section
+          id="documentation"
           title="Documentation"
           description="Setup guides for the tracking script, custom events and Discord alerts."
         >
@@ -113,22 +164,24 @@ export default function SettingsPage() {
           </p>
         </Section>
 
-        <Section title="2-step login" description="Ask for a code from an authenticator app each time you sign in, so a password alone can't open your account.">
+        <Section id="two-step" title="2-step login" description="Ask for a code from an authenticator app each time you sign in, so a password alone can't open your account.">
           <TwoStepLogin email={user?.email ?? null} />
         </Section>
 
         <Section
+          id="connect-ai"
           title="Connect your AI"
           description="Use Analytica from Claude, Codex, Gemini, Cursor or your terminal: ask about traffic, live visitors, errors, speed and uptime."
         >
           <ConnectAi apiKey={account.api ?? null} />
         </Section>
 
-        <Section title="Show in Grafana" description="See your Analytica numbers in Grafana dashboards. Read-only.">
+        <Section id="grafana" title="Show in Grafana" description="See your Analytica numbers in Grafana dashboards. Read-only.">
           <ConnectGrafana apiKey={account.api ?? null} />
         </Section>
 
         <Section
+          id="discord"
           title="Discord Integration"
           description="Get a Discord DM from Analytica Bot every time your site sends a custom event."
         >
@@ -170,6 +223,7 @@ export default function SettingsPage() {
         </Section>
 
         <Section
+          id="api-key-section"
           title="API Key Management"
           description="Send this key with every custom event. Keep it secret; regenerating it stops the old key from working."
         >
@@ -199,13 +253,14 @@ export default function SettingsPage() {
           )}
         </Section>
 
-        <Section title="Usage Instructions">
+        <Section id="usage" title="Usage Instructions">
           <p className="mb-4 text-sm text-neutral-400">
             Send a custom event from your server or app. Both examples check the response and report errors.
           </p>
           <ApiExamples />
         </Section>
       </div>
+      </SidebarProvider>
     </main>
   );
 }
