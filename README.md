@@ -609,7 +609,36 @@ The homepage tracking test expects production, since the tracking script always 
 ## <img src="docs/icons/heart.svg" width="24" height="24" alt="" /> Credits
 
 UI primitives in `components/ui` come from [shadcn/ui](https://ui.shadcn.com)
-and [Magic UI](https://magicui.design).
+and [Magic UI](https://magicui.design), and the stepper in `components/reui` from [ReUI](https://reui.io).
+
+### UI component sources
+
+Components are installed unchanged with each site's own CLI (`npx shadcn@latest add ...`). These are all the
+sites checked for Analytica's UI, and what came from each.
+
+| Site | Used in Analytica |
+|---|---|
+| [shadcn/ui](https://ui.shadcn.com) | Buttons, cards, tabs, dialogs, Settings side menu (Sidebar), Teammates rows (Item), message scroller and more in `components/ui` |
+| [Radix UI](https://www.radix-ui.com) | The accessible building blocks under the shadcn/ui components |
+| [Sonner](https://sonner.emilkowal.ski) | Pop-up notices (copied, saved, errors) |
+| [input-otp](https://input-otp.rodz.dev) | The 6-digit code boxes at sign-in and in 2-step setup |
+| [ReUI](https://reui.io) | The 3-step 2-step login setup (Stepper) |
+| [Magic UI](https://magicui.design) | Blur-fade and animated list on the landing page, Safari frame, Avatar Circles (installed) |
+| [cmdk](https://cmdk.paco.me) | The Ctrl/⌘K menu |
+| [NumberFlow](https://number-flow.barvian.me) | Counting numbers |
+| [Vaul](https://vaul.emilkowal.ski) | Drawer (installed with shadcn/ui, not on a screen yet) |
+| [21st.dev](https://21st.dev) | Searched for options; the picks came from the sites above |
+| [Base UI](https://base-ui.com) | Checked; Analytica stays on Radix UI |
+| [Aceternity UI](https://ui.aceternity.com) | Not used: its licence doesn't allow sharing the source in an open-source repo |
+| [Aura](https://aura.build) | Not used: commercial use needs a paid plan |
+| [Beautiful UI](https://beautifului.dev) | Checked, nothing picked |
+| [RareUI](https://rareui.in) | Checked, nothing picked |
+| [HeroUI](https://heroui.com) | Checked, nothing picked |
+| [React Bootstrap](https://react-bootstrap.github.io) | Checked, nothing picked |
+| [Neuform](https://neuform.ai) | Checked, nothing picked |
+
+Icons are SVG throughout: [Lucide](https://lucide.dev), [React Icons](https://react-icons.github.io/react-icons)
+for browser and system logos, and country flags from [Flagpedia's flagcdn](https://flagpedia.net).
 
 ### Where the features come from
 
