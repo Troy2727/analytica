@@ -30,7 +30,7 @@ interface Row {
 
 type Report =
   | { status: "not_connected" | "no_site" | "revoked"; canConnect: boolean }
-  | { status: "ok"; canConnect: boolean; siteUrl: string; totals: Row; rows: Row[] };
+  | { status: "ok"; canConnect: boolean; sample?: boolean; siteUrl: string; totals: Row; rows: Row[] };
 
 const count = (v: number | null) => (v === null ? "—" : compactNumber(v));
 const rate = (v: number | null) => (v === null ? "—" : `${Math.round(v * 1000) / 10}%`);
@@ -151,7 +151,7 @@ export default function KeywordsTab({ domain, timeframe, asOf, returned }: { dom
             </ul>
             <ReportTable rows={report.rows} total={report.totals} keyOf={(r) => r.key} keyLabel={current.keyLabel} columns={COLUMNS} noun={current.noun} />
             <p className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
-              From the Search Console property {report.siteUrl}.
+              {report.sample ? "Sample search data for the demo account. Sign up and connect Search Console to see your own." : `From the Search Console property ${report.siteUrl}.`}
               {report.canConnect && (
                 <button type="button" onClick={disconnect} disabled={busy} className="text-blue-300 underline-offset-2 hover:underline">
                   Disconnect
