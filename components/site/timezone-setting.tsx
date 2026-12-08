@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { supabase } from "@/lib/supabase";
 import { saveTimezone, timezones } from "@/lib/timezone";
 
-/** The website's timezone, used to bucket the Audience heatmap by local hour. */
+/** The website's timezone: the date range picker's days and the Audience heatmap's local hours. */
 export default function TimezoneSetting({ domain }: { domain: string }) {
   const [zone, setZone] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -47,7 +47,7 @@ export default function TimezoneSetting({ domain }: { domain: string }) {
           <Clock className="h-4 w-4 md:h-5 md:w-5" />
           Timezone
         </CardTitle>
-        <CardDescription className="mt-2 text-neutral-400">Used for the Busiest times heatmap on the Audience tab.</CardDescription>
+        <CardDescription className="mt-2 text-neutral-400">Used for the days in the date range picker and the Busiest times heatmap on the Audience tab.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center gap-3 p-4 sm:p-6">
         <Select value={zone} onValueChange={change}>

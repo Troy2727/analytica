@@ -8,6 +8,7 @@ import { DiscussWorkspace } from "@/components/discuss/discuss-workspace";
 import Loading from "@/components/loading";
 import AudienceTab from "@/components/site/audience-tab";
 import CommandMenu from "@/components/site/command-menu";
+import { DateRangePicker, daysText, type DateRangeValue } from "@/components/site/date-range-picker";
 import DaySummary from "@/components/site/day-summary";
 import ErrorsTab from "@/components/site/errors-tab";
 import EventsTab from "@/components/site/events-tab";
@@ -24,14 +25,14 @@ import { TabLoading } from "@/components/site/skeleton";
 import WaitingForData from "@/components/site/waiting-for-data";
 import { Button } from "@/components/ui/button";
 import { CardContent } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import useComparison from "@/hooks/useComparison";
 import useUser from "@/hooks/useUser";
 import { hasImported } from "@/lib/imported";
 import { getSiteData, type SiteData } from "@/lib/queries";
 import { supabase } from "@/lib/supabase";
-import { TIMEFRAMES, withinTimeframe } from "@/lib/timeframe";
+import { choiceFromUrl, choiceLabel, compareDaysOf, presetFor, resolveCompare, resolveTimeframe, writeChoiceToUrl } from "@/lib/date-range";
+import { withinTimeframe } from "@/lib/timeframe";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -51,8 +52,6 @@ const TABS = [
 // Loads faster than this never show placeholders, so they don't flicker.
 const PLACEHOLDER_DELAY_MS = 150;
 
-const rangeLabel = (range: string) => TIMEFRAMES.find((t) => t.value === range)?.label ?? range;
-
 const glassControl = "border-navy-800 bg-navy-900/20 text-neutral-100 backdrop-blur-sm hover:bg-navy-900/80";
 
 /** Analytics for one of the user's websites. Other users' domains bounce to the dashboard. */
@@ -64,6 +63,10 @@ export default function SitePage() {
   const [owned, setOwned] = useState<boolean | null>(null);
   const [websiteId, setWebsiteId] = useState<string | null>(null);
   const [timeframe, setTimeframe] = useState("0");
+  const [zone, setZone] = useState("UTC");
+  // The date range picker's choice for the period on screen (kept in the address).
+  const [range, setRange] = useState<DateRangeValue>({ choice: { preset: "lifetime" }, compare: null });
+  const compareWith = (range.compare && resolveCompare(range.compare, zone)) || "previous";
   const [data, setData] = useState<SiteData | null>(null);
   const [showDaySummary, setShowDaySummary] = useState(true);
   const [tab, setTab] = useState("general");
@@ -71,13 +74,13 @@ export default function SitePage() {
   const [importReturn, setImportReturn] = useState<string | null>(null);
   // A copied thread link (?thread=<id>) opens the Discuss tab on that thread.
   const [threadId, setThreadId] = useState<string | null>(null);
-  const comparison = useComparison(domain, timeframe, data?.asOf);
+  const comparison = useComparison(domain, timeframe, data?.asOf, compareWith);
   const prefetchPrevious = comparison.prefetch;
   // The period being loaded; "refresh" reloads the period on screen.
-  const [loading, setLoading] = useState<{ range: string; kind: "period" | "refresh" } | null>(null);
+  const [loading, setLoading] = useState<{ range: string; label: string; kind: "period" | "refresh" } | null>(null);
   // Placeholders over the period's numbers, shown once a period change takes a moment.
   const [placeholders, setPlaceholders] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{ range: string; label: string; next: DateRangeValue } | null>(null);
   const timeframeRef = useRef(timeframe);
   const requestRef = useRef(0);
   const placeholderTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -113,41 +116,45 @@ export default function SitePage() {
     if (!user) return;
     supabase
       .from("websites")
-      .select("id")
+      .select("id, timezone")
       .eq("name", domain)
       .eq("user_id", user.id)
       .maybeSingle()
       .then(({ data: site, error }) => {
         setOwned(Boolean(site) && !error);
         setWebsiteId(site?.id ?? null);
+        if (site?.timezone) setZone(site.timezone);
         if (!site || error) router.push("/dashboard");
       });
   }, [user, domain, router]);
 
   // The page stays on screen while a period loads; only the latest request is applied.
+  // `next`: the picker's choice that becomes the one on screen once the period loads.
   const load = useCallback(
-    async (range: string) => {
+    async (range: string, label: string, next: DateRangeValue, nextCompareWith: string) => {
       const request = ++requestRef.current;
       const kind = range === timeframeRef.current ? "refresh" : "period";
       const asOf = Date.now();
-      setLoading({ range, kind });
+      setLoading({ range, label, kind });
       setLoadError(null);
       clearTimeout(placeholderTimer.current);
       if (kind === "period") placeholderTimer.current = setTimeout(() => setPlaceholders(true), PLACEHOLDER_DELAY_MS);
       else setPlaceholders(false);
-      prefetchPrevious(range, asOf);
+      prefetchPrevious(range, asOf, nextCompareWith);
       try {
-        const next = await getSiteData(domain, range, asOf);
+        const loaded = await getSiteData(domain, range, asOf);
         if (request !== requestRef.current) return;
         timeframeRef.current = range;
-        setData(next);
+        setData(loaded);
         setTimeframe(range);
+        setRange(next);
+        window.history.replaceState(null, "", writeChoiceToUrl(new URL(window.location.href), next.choice, next.compare));
       } catch (error) {
         if (request !== requestRef.current) return;
         console.error("Loading site analytics failed:", error);
         // The first load has nothing to keep: show it empty, as before.
         setData((shown) => shown ?? { pageViews: [], visits: [], events: [], browserEvents: [], engagement: [], linkEvents: [], webVitals: [], jsErrors: [], imported: null, markers: [], asOf });
-        setLoadError(range);
+        setLoadError({ range, label, next });
       } finally {
         if (request === requestRef.current) {
           clearTimeout(placeholderTimer.current);
@@ -161,9 +168,33 @@ export default function SitePage() {
 
   useEffect(() => () => clearTimeout(placeholderTimer.current), []);
 
+  // Shows a picked range: loads it, or only switches what it is compared with.
+  const applyRange = useCallback(
+    (next: DateRangeValue, now = Date.now()) => {
+      const nextCompareWith = (next.compare && resolveCompare(next.compare, zone)) || "previous";
+      if (next.compare) comparison.onSet(true);
+      else if (comparison.enabled) comparison.onSet(false);
+      const nextTimeframe = resolveTimeframe(next.choice, zone, now);
+      if (nextTimeframe === timeframeRef.current && data) {
+        setRange(next);
+        window.history.replaceState(null, "", writeChoiceToUrl(new URL(window.location.href), next.choice, next.compare));
+        return;
+      }
+      load(nextTimeframe, choiceLabel(next.choice), next, nextCompareWith);
+    },
+    [zone, comparison, data, load]
+  );
+  const refresh = () => load(resolveTimeframe(range.choice, zone), choiceLabel(range.choice), range, compareWith);
+
+  // The first load: the range in the address (a shared link), else Lifetime.
+  const started = useRef(false);
   useEffect(() => {
-    if (owned) load("0");
-  }, [owned, load]);
+    if (!owned || started.current) return;
+    started.current = true;
+    const initial = choiceFromUrl(new URLSearchParams(window.location.search));
+    if (initial.compare) comparison.onSet(true);
+    load(resolveTimeframe(initial.choice, zone), choiceLabel(initial.choice), initial, (initial.compare && resolveCompare(initial.compare, zone)) || "previous");
+  }, [owned, zone, comparison, load]);
 
   useEffect(() => {
     const thread = new URLSearchParams(window.location.search).get("thread");
@@ -227,24 +258,21 @@ export default function SitePage() {
                 domain={domain}
                 tabs={TABS}
                 onTab={setTab}
-                onTimeframe={load}
-                onRefresh={() => load(timeframe)}
+                onTimeframe={(value) => applyRange({ choice: { preset: presetFor(value) }, compare: range.compare })}
+                onRefresh={refresh}
               />
             )}
-            <Select value={loading?.range ?? timeframe} onValueChange={load}>
-              <SelectTrigger className={`w-[180px] ${glassControl}`}>
-                <SelectValue placeholder="Select timeframe" />
-              </SelectTrigger>
-              <SelectContent className="border-navy-800 bg-navy-900 text-neutral-100">
-                {TIMEFRAMES.map((t) => (
-                  <SelectItem key={t.value} value={t.value}>
-                    {t.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <DateRangePicker
+              value={range}
+              zone={zone}
+              timeframe={loading?.range ?? timeframe}
+              label={loading?.label ?? choiceLabel(range.choice)}
+              compareText={comparison.enabled && comparison.available ? daysText(compareDaysOf(timeframe, compareWith, zone, data.asOf)) : undefined}
+              onApply={(next) => applyRange(next)}
+              className="min-w-0 flex-1 sm:flex-none"
+            />
             <Button
-              onClick={() => load(timeframe)}
+              onClick={refresh}
               disabled={loading?.kind === "refresh"}
               variant="outline"
               size="icon"
@@ -257,13 +285,13 @@ export default function SitePage() {
         </header>
 
         <p role="status" className="sr-only">
-          {loading ? `Loading analytics for ${rangeLabel(loading.range)}` : ""}
+          {loading ? `Loading analytics for ${loading.label}` : ""}
         </p>
         {loadError && (
           <Panel role="alert" className="mb-4">
             <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-red-300">
-              Could not load analytics for {rangeLabel(loadError)}.
-              <Button variant="outline" size="sm" className={glassControl} onClick={() => load(loadError)}>
+              Could not load analytics for {loadError.label}.
+              <Button variant="outline" size="sm" className={glassControl} onClick={() => load(loadError.range, loadError.label, loadError.next, compareWith)}>
                 Retry
               </Button>
             </CardContent>

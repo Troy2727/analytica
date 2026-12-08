@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { parseBrowserEvent } from "@/lib/browser-events";
 import { CORS_HEADERS } from "@/lib/cors";
+import { clientIp, isBot } from "@/lib/excluded-traffic";
 import { parseJsError } from "@/lib/js-errors";
 import { normalizeLinkUrl } from "@/lib/link-url";
 import { supabase } from "@/lib/supabase";
@@ -71,6 +72,9 @@ function locate(request: NextRequest) {
 const reply = (body: object, status: number) =>
   NextResponse.json(body, { status, headers: CORS_HEADERS });
 
+/** Accepted and not saved: a bot or an excluded address. */
+const dropped = () => new NextResponse(null, { status: 204, headers: CORS_HEADERS });
+
 export function OPTIONS() {
   return reply({}, 200);
 }
@@ -88,6 +92,16 @@ export async function POST(request: NextRequest) {
     // Unknown types used to get a 201 and be dropped; say so instead.
     if (!EVENTS.includes(body.event)) {
       return reply({ error: "Unknown event type" }, 400);
+    }
+
+    // Known bots and the owner's excluded addresses are dropped without saving
+    // (Settings → Excluded traffic). The address is only compared, never stored.
+    if (isBot(request.headers.get("user-agent"))) return dropped();
+    const ip = clientIp(request.headers);
+    if (ip) {
+      const { data: excluded, error } = await supabase.rpc("ip_is_excluded", { p_domain: body.domain, p_ip: ip });
+      if (error) console.error("Excluded address check failed:", error.message); // before migration 033: record as before
+      else if (excluded === true) return dropped();
     }
 
     const sessionId = sessionOf(body);

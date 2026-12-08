@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { autoLoadsPrevious } from "@/lib/compare";
 import { countPeriodRows, getPeriodData, type PeriodData } from "@/lib/queries";
-import { comparisonWindows, type ComparisonWindows } from "@/lib/timeframe";
+import { comparisonWindows, type CompareWith, type ComparisonWindows } from "@/lib/timeframe";
 
 /** "skipped": the previous period is too large to load unless Compare is on. */
 export type ComparisonStatus = "idle" | "loading" | "ready" | "error" | "skipped";
@@ -12,12 +12,14 @@ export interface Comparison {
   available: boolean; // false for Lifetime
   enabled: boolean; // the stored preference: chart overlay and "vs" values
   onToggle: () => void;
+  /** Turns Compare on or off (the date range picker's switch). */
+  onSet: (on: boolean) => void;
   status: ComparisonStatus;
   previous: PeriodData | null;
   windows: ComparisonWindows | null;
   onRetry: () => void;
   /** Starts loading the previous period of a timeframe about to load, so both arrive together. */
-  prefetch: (timeframe: string, asOf: number) => void;
+  prefetch: (timeframe: string, asOf: number, compareWith: CompareWith) => void;
 }
 
 const storageKey = (domain: string) => `compare-period:${domain}`;
@@ -32,11 +34,16 @@ interface Result {
 }
 
 /**
- * The previous period for one site's timeframe, for the change badges, plus the
+ * The previous period (or the one picked to compare with) for one site's timeframe, for the change badges, plus the
  * "Compare" preference (kept in localStorage per site) that adds the chart overlay.
  * The previous period loads by itself unless it is very large; Compare forces it.
  */
-export default function useComparison(domain: string, timeframe: string, asOf: number | undefined): Comparison {
+export default function useComparison(
+  domain: string,
+  timeframe: string,
+  asOf: number | undefined,
+  compareWith: CompareWith = "previous"
+): Comparison {
   const [enabled, setEnabled] = useState(false);
   const [result, setResult] = useState<Result>({ window: "", timeframe: "", status: "ready", previous: null });
   const [attempt, setAttempt] = useState(0);
@@ -65,8 +72,8 @@ export default function useComparison(domain: string, timeframe: string, asOf: n
   );
 
   const prefetch = useCallback(
-    (nextTimeframe: string, asOf: number) => {
-      const next = comparisonWindows(nextTimeframe, asOf);
+    (nextTimeframe: string, asOf: number, nextCompareWith: CompareWith) => {
+      const next = comparisonWindows(nextTimeframe, asOf, nextCompareWith);
       if (!next) return;
       inflight.current.clear(); // earlier periods' requests won't be used
       fetchPrevious(next.previousStart, next.previousEnd, enabledRef.current).request.catch(() => {});
@@ -83,7 +90,9 @@ export default function useComparison(domain: string, timeframe: string, asOf: n
   }, [domain]);
 
   const available = comparisonWindows(timeframe, 0) !== null;
-  const windows = useMemo(() => (asOf === undefined ? null : comparisonWindows(timeframe, asOf)), [timeframe, asOf]);
+  const windows = useMemo(() => (asOf === undefined ? null : comparisonWindows(timeframe, asOf, compareWith)), [timeframe, asOf, compareWith]);
+  // The period and what it is compared with: a held result must match both.
+  const heldKey = `${timeframe}|${compareWith}`;
   // Identifies the previous window and try; results for any other window are stale.
   const windowKey = windows ? `${windows.previousStart}|${windows.previousEnd}|${attempt}` : "";
   // A skipped (too large) result stands only while Compare is off.
@@ -95,7 +104,7 @@ export default function useComparison(domain: string, timeframe: string, asOf: n
   useEffect(() => {
     if (!request || start === undefined || end === undefined) return;
     let current = true;
-    const save = (outcome: Outcome) => current && setResult({ window: windowKey, timeframe, ...outcome });
+    const save = (outcome: Outcome) => current && setResult({ window: windowKey, timeframe: heldKey, ...outcome });
     const { id, request: pending } = fetchPrevious(start, end, enabled);
     const used = () => inflight.current.get(id) === pending && inflight.current.delete(id);
     pending.then(
@@ -112,27 +121,33 @@ export default function useComparison(domain: string, timeframe: string, asOf: n
     return () => {
       current = false;
     };
-  }, [fetchPrevious, request, start, end, enabled, windowKey, timeframe]);
+  }, [fetchPrevious, request, start, end, enabled, windowKey, heldKey]);
 
+  const onSet = useCallback(
+    (next: boolean) => {
+      try {
+        if (next) localStorage.setItem(storageKey(domain), "1");
+        else localStorage.removeItem(storageKey(domain));
+      } catch {
+        // storage blocked: keep the in-memory state
+      }
+      enabledRef.current = next; // a prefetch in the same click sees it
+      setEnabled(next);
+    },
+    [domain]
+  );
   const onToggle = useCallback(() => {
-    if (!available) return;
-    const next = !enabled;
-    try {
-      if (next) localStorage.setItem(storageKey(domain), "1");
-      else localStorage.removeItem(storageKey(domain));
-    } catch {
-      // storage blocked: keep the in-memory state
-    }
-    setEnabled(next);
-  }, [available, domain, enabled]);
+    if (available) onSet(!enabled);
+  }, [available, enabled, onSet]);
 
   // A refresh moves the window a little: keep showing the last previous period of
   // this timeframe until the new one arrives, so the badges don't flash.
-  const held = !settled && result.status === "ready" && result.timeframe === timeframe;
+  const held = !settled && result.status === "ready" && result.timeframe === heldKey;
   return {
     available,
     enabled,
     onToggle,
+    onSet,
     status: !windowKey ? "idle" : settled ? result.status : "loading",
     previous: settled || held ? result.previous : null,
     windows,

@@ -1,7 +1,7 @@
 // Counts over time for the Sources and Events charts: one line per chosen key
 // plus a total, in hourly or daily buckets (the traffic chart's rule).
 
-import { isHourly, timeframeStart } from "@/lib/timeframe";
+import { isHourly, timeframeEnd, timeframeStart, timeframeUntil } from "@/lib/timeframe";
 
 export interface SeriesPoint {
   at: number; // bucket start, ms
@@ -46,7 +46,9 @@ export function countSeries<T extends { created_at: string }>(
 
   const points: SeriesPoint[] = [];
   const index = new Map<number, SeriesPoint>();
-  for (let at = bucketStart(start, hourly); at <= asOf; at = nextBucket(at, hourly)) {
+  // The last moment inside the period: now, or just before a calendar range's fixed end.
+  const last = timeframeUntil(timeframe) === null ? asOf : timeframeEnd(timeframe, asOf) - 1;
+  for (let at = bucketStart(start, hourly); at <= last; at = nextBucket(at, hourly)) {
     const point: SeriesPoint = { at, total: 0 };
     keys.forEach((_, k) => (point[lineKey(k)] = 0));
     points.push(point);

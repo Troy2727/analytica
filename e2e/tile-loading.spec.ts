@@ -107,6 +107,7 @@ const picker = (page: Page) => page.getByRole("combobox").first();
 async function pick(page: Page, label: string) {
   await picker(page).click();
   await page.getByRole("option", { name: label, exact: true }).click();
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
 }
 
 /** A stat tile's card. */
@@ -356,5 +357,90 @@ test.describe("tiles on a phone and for screen readers", () => {
     const label = (await spark.getAttribute("aria-label"))!;
     expect(label).toMatch(/^Trend: peak 2 on .+, low /);
     for (const tile of LABELS) expect(label).not.toContain(tile);
+  });
+});
+
+test.describe("date range picker", () => {
+  test.describe.configure({ timeout: 90_000 });
+
+  /** The created_at bounds of every page_views request, in order. */
+  const viewBounds = (page: Page) => {
+    const seen: { since?: string; until?: string }[] = [];
+    page.on("request", (r) => {
+      if (!r.url().includes("/rest/v1/page_views?") || r.method() !== "GET") return;
+      const bounds = new URL(r.url()).searchParams.getAll("created_at");
+      seen.push({ since: bounds.find((b) => b.startsWith("gte."))?.slice(4), until: bounds.find((b) => b.startsWith("lt."))?.slice(3) });
+    });
+    return seen;
+  };
+
+  test("Yesterday and a custom range load whole days, and the address keeps them", async ({ page }) => {
+    const seen = viewBounds(page);
+    await open(page, { calls: calls() });
+
+    await pick(page, "Yesterday");
+    await expect(picker(page)).toContainText("Yesterday");
+    await expect(page).toHaveURL(/[?&]range=yesterday/);
+    const yesterday = seen.find((b) => b.since && b.until);
+    expect(Date.parse(yesterday!.until!) - Date.parse(yesterday!.since!)).toBe(DAY); // the test site is on UTC
+
+    // Custom: type the days; both are included.
+    await picker(page).click();
+    const dialog = page.getByRole("dialog", { name: "Choose a date range" });
+    await dialog.getByLabel("Start date").fill("2026-11-02");
+    await dialog.getByLabel("End date").fill("2026-11-04");
+    await expect(dialog.getByRole("option", { name: "Custom range" })).toHaveAttribute("aria-selected", "true");
+    await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(picker(page)).toContainText("Custom range");
+    await expect(picker(page)).toContainText("Nov 2 – Nov 4, 2026");
+    expect(seen).toContainEqual({ since: "2026-11-02T00:00:00.000Z", until: "2026-11-05T00:00:00.000Z" });
+    await expect(page).toHaveURL(/range=custom&from=2026-11-02&to=2026-11-04/);
+
+    // Opening the link again shows the same range.
+    await page.reload();
+    await expect(picker(page)).toContainText("Custom range");
+    await expect(picker(page)).toContainText("Nov 2 – Nov 4, 2026");
+  });
+
+  test("Compare with the same period last year", async ({ page }) => {
+    const seen = viewBounds(page);
+    await open(page, { calls: calls() });
+    await pick(page, "Last week (Sun – Sat)");
+    await picker(page).click();
+    const dialog = page.getByRole("dialog", { name: "Choose a date range" });
+    await dialog.getByRole("switch", { name: "Compare" }).click();
+    await dialog.getByRole("radio", { name: "Same period last year" }).click();
+    await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+
+    await expect(picker(page)).toContainText("vs.");
+    await expect(page).toHaveURL(/range=last-week&compare=year/);
+    await expect(compareButton(page)).toHaveAttribute("aria-pressed", "true");
+    const current = seen.find((b) => b.since && b.until)!;
+    const lastYear = (iso: string) => {
+      const d = new Date(iso);
+      d.setUTCFullYear(d.getUTCFullYear() - 1);
+      return d.toISOString();
+    };
+    await expect.poll(() => seen.some((b) => b.since === lastYear(current.since!) && b.until === lastYear(current.until!))).toBe(true);
+  });
+
+  test("Cancel keeps the period; on phones the picker is a sheet at the bottom", async ({ page }, info) => {
+    await open(page, { calls: calls() });
+    await picker(page).click();
+    const dialog = page.getByRole("dialog", { name: "Choose a date range" });
+    await dialog.getByRole("option", { name: "Today", exact: true }).click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(picker(page)).toContainText("Lifetime");
+
+    await picker(page).click();
+    const box = (await dialog.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    if (info.project.name === "mobile") {
+      expect(Math.round(box.y + box.height)).toBe(viewport.height);
+      expect(Math.round(box.width)).toBe(viewport.width);
+    } else expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
   });
 });
