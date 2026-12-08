@@ -24,12 +24,18 @@ export function googleConfig(): GoogleConfig | null {
 
 export const redirectUri = (origin: string) => `${origin}/api/imports/google/callback`;
 
-export function consentUrl(config: GoogleConfig, origin: string, state: string): string {
+/** Another product's consent (Search Console): its own scope and callback. */
+export interface ConsentFor {
+  scope: string;
+  redirect: string;
+}
+
+export function consentUrl(config: GoogleConfig, origin: string, state: string, consentFor?: ConsentFor): string {
   const params = new URLSearchParams({
     client_id: config.clientId,
-    redirect_uri: redirectUri(origin),
+    redirect_uri: consentFor?.redirect ?? redirectUri(origin),
     response_type: "code",
-    scope: GA_SCOPE,
+    scope: consentFor?.scope ?? GA_SCOPE,
     access_type: "offline", // a refresh token, so the import can run after the owner leaves
     prompt: "consent", // always hand out a refresh token, even on a second connection
     include_granted_scopes: "true",
@@ -48,7 +54,7 @@ function failure(status: number, body: unknown): GoogleApiError {
   return new GoogleApiError("retry", `google ${status} ${reason}`);
 }
 
-async function call<T>(url: string, init: RequestInit): Promise<T> {
+export async function call<T>(url: string, init: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -77,10 +83,10 @@ interface TokenResponse {
   expires_in?: number;
 }
 
-export async function exchangeCode(config: GoogleConfig, origin: string, code: string) {
+export async function exchangeCode(config: GoogleConfig, origin: string, code: string, redirect = redirectUri(origin)) {
   const t = await call<TokenResponse>(
     TOKEN_URL,
-    form({ code, client_id: config.clientId, client_secret: config.clientSecret, redirect_uri: redirectUri(origin), grant_type: "authorization_code" })
+    form({ code, client_id: config.clientId, client_secret: config.clientSecret, redirect_uri: redirect, grant_type: "authorization_code" })
   );
   if (!t.access_token || !t.refresh_token) throw new GoogleApiError("denied", "google gave no refresh token");
   return { accessToken: t.access_token, refreshToken: t.refresh_token, expiresAt: Date.now() + (t.expires_in ?? 3600) * 1000 };

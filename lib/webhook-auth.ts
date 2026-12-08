@@ -8,6 +8,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { needsCode } from "@/lib/two-step";
 
 type Db = ReturnType<typeof supabaseAdmin>;
 
@@ -39,6 +40,8 @@ export async function resolveCaller(request: NextRequest): Promise<{ ok: true; d
 
   const { data, error } = await db.auth.getUser(token);
   if (error || !data.user) return { ok: false, status: 401, error: "unauthorized" };
+  // Signed in with the password but not yet the authenticator code.
+  if (needsCode(token, data.user.factors)) return { ok: false, status: 401, error: "code_required" };
   return { ok: true, db, userId: data.user.id };
 }
 

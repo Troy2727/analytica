@@ -7,6 +7,7 @@ import ConnectAi from "@/components/connect-ai";
 import ConnectGrafana from "@/components/connect-grafana";
 import CopyButton from "@/components/copy-button";
 import Loading from "@/components/loading";
+import TwoStepLogin from "@/components/two-step-login";
 import { DocsLink } from "@/components/site/panel";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -111,6 +112,10 @@ export default function SettingsPage() {
           <p className="text-sm text-neutral-400">
             Read the <DocsLink>GitHub documentation</DocsLink> for detailed guides.
           </p>
+        </Section>
+
+        <Section title="2-step login" description="Ask for a code from an authenticator app each time you sign in, so a password alone can't open your account.">
+          <TwoStepLogin email={user?.email ?? null} />
         </Section>
 
         <Section

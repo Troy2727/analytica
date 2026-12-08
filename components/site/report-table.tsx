@@ -20,9 +20,9 @@ interface Props<R> {
   keyOf: (row: R) => string;
   keyLabel: string; // first column heading
   columns: Column<R>[];
-  /** Rows drawn on the chart, in line order. */
-  plotted: string[];
-  onPlotted: (keys: string[]) => void;
+  /** Rows drawn on the chart, in line order. Leave both out when there's no chart: no checkboxes. */
+  plotted?: string[];
+  onPlotted?: (keys: string[]) => void;
   /** Clicking a row's name: filter by it, or open its detail. Leave out when a row can't be opened. */
   onOpen?: (row: R) => void;
   openLabel?: (key: string) => string;
@@ -39,7 +39,7 @@ const share = (part: number | null, whole: number | null) => (part !== null && w
  * checkbox per row that puts it on the chart. Phones get one card per row that
  * opens to show every column.
  */
-export default function ReportTable<R>({ rows, total, keyOf, keyLabel, columns, plotted, onPlotted, onOpen, openLabel, noun }: Props<R>) {
+export default function ReportTable<R>({ rows, total, keyOf, keyLabel, columns, plotted = [], onPlotted, onOpen, openLabel, noun }: Props<R>) {
   const [sort, setSort] = useState<{ col: number; desc: boolean }>({ col: 0, desc: true });
   const [query, setQuery] = useState("");
   const [pageSize, setPageSize] = useState(10);
@@ -61,7 +61,7 @@ export default function ReportTable<R>({ rows, total, keyOf, keyLabel, columns, 
   const visible = shown.slice(current * pageSize, (current + 1) * pageSize);
 
   const toggle = (key: string) =>
-    onPlotted(plotted.includes(key) ? plotted.filter((k) => k !== key) : plotted.length < MAX_PLOTTED ? [...plotted, key] : plotted);
+    onPlotted?.(plotted.includes(key) ? plotted.filter((k) => k !== key) : plotted.length < MAX_PLOTTED ? [...plotted, key] : plotted);
   const sortBy = (col: number) => setSort((s) => ({ col, desc: s.col === col ? !s.desc : true }));
   const color = (key: string) => {
     const i = plotted.indexOf(key);
@@ -84,7 +84,7 @@ export default function ReportTable<R>({ rows, total, keyOf, keyLabel, columns, 
     );
   };
 
-  const checkbox = (key: string) => (
+  const checkbox = (key: string) => onPlotted && (
     <input
       type="checkbox"
       checked={plotted.includes(key)}
@@ -113,9 +113,11 @@ export default function ReportTable<R>({ rows, total, keyOf, keyLabel, columns, 
             className="h-9 w-full rounded-md border border-navy-800 bg-navy-900/40 pl-8 pr-3 text-sm text-neutral-100 placeholder:text-neutral-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </label>
-        <p className="text-xs text-neutral-400">
-          {plotted.length} of {MAX_PLOTTED} on chart
-        </p>
+        {onPlotted && (
+          <p className="text-xs text-neutral-400">
+            {plotted.length} of {MAX_PLOTTED} on chart
+          </p>
+        )}
       </div>
 
       {/* Tablets and up: the full table. */}
@@ -123,9 +125,11 @@ export default function ReportTable<R>({ rows, total, keyOf, keyLabel, columns, 
         <table className="w-full min-w-[720px] text-sm">
           <thead className="bg-navy-900/60 text-xs text-neutral-400">
             <tr>
-              <th scope="col" className="w-10 px-3 py-2">
-                <span className="sr-only">Show on chart</span>
-              </th>
+              {onPlotted && (
+                <th scope="col" className="w-10 px-3 py-2">
+                  <span className="sr-only">Show on chart</span>
+                </th>
+              )}
               <th scope="col" className="px-2 py-2 text-left font-medium">
                 {keyLabel}
               </th>
@@ -141,7 +145,7 @@ export default function ReportTable<R>({ rows, total, keyOf, keyLabel, columns, 
           </thead>
           <tbody className="divide-y divide-navy-800">
             <tr className="bg-navy-900/30 font-semibold text-neutral-100">
-              <td />
+              {onPlotted && <td />}
               <th scope="row" className="px-2 py-2 text-left">
                 Total
               </th>
@@ -156,7 +160,7 @@ export default function ReportTable<R>({ rows, total, keyOf, keyLabel, columns, 
               const key = keyOf(row);
               return (
                 <tr key={key} className="text-neutral-300 hover:bg-navy-900/40">
-                  <td className="px-3 py-2">{checkbox(key)}</td>
+                  {onPlotted && <td className="px-3 py-2">{checkbox(key)}</td>}
                   <th scope="row" className="max-w-[260px] px-2 py-2 text-left font-normal">
                     <span className="flex min-w-0 items-center gap-2">
                       {color(key) && <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color(key) }} />}
