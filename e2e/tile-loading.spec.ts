@@ -405,8 +405,15 @@ test.describe("date range picker", () => {
   test("Compare with the same period last year", async ({ page }) => {
     const seen = viewBounds(page);
     await open(page, { calls: calls() });
+    // Slow loads, as on the live site: the picker is reopened while Last week still loads,
+    // and must show Last week (not the old Lifetime, where Compare is off).
+    await page.route("**/rest/v1/page_views?*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.fallback();
+    });
     await pick(page, "Last week (Sun – Sat)");
     await picker(page).click();
+    await expect(page.getByRole("dialog", { name: "Choose a date range" }).getByRole("option", { name: "Last week (Sun – Sat)" })).toHaveAttribute("aria-selected", "true");
     const dialog = page.getByRole("dialog", { name: "Choose a date range" });
     await dialog.getByRole("switch", { name: "Compare" }).click();
     await dialog.getByRole("radio", { name: "Same period last year" }).click();

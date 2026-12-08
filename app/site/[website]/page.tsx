@@ -77,7 +77,7 @@ export default function SitePage() {
   const comparison = useComparison(domain, timeframe, data?.asOf, compareWith);
   const prefetchPrevious = comparison.prefetch;
   // The period being loaded; "refresh" reloads the period on screen.
-  const [loading, setLoading] = useState<{ range: string; label: string; kind: "period" | "refresh" } | null>(null);
+  const [loading, setLoading] = useState<{ range: string; label: string; next: DateRangeValue; kind: "period" | "refresh" } | null>(null);
   // Placeholders over the period's numbers, shown once a period change takes a moment.
   const [placeholders, setPlaceholders] = useState(false);
   const [loadError, setLoadError] = useState<{ range: string; label: string; next: DateRangeValue } | null>(null);
@@ -135,7 +135,7 @@ export default function SitePage() {
       const request = ++requestRef.current;
       const kind = range === timeframeRef.current ? "refresh" : "period";
       const asOf = Date.now();
-      setLoading({ range, label, kind });
+      setLoading({ range, label, next, kind });
       setLoadError(null);
       clearTimeout(placeholderTimer.current);
       if (kind === "period") placeholderTimer.current = setTimeout(() => setPlaceholders(true), PLACEHOLDER_DELAY_MS);
@@ -263,7 +263,7 @@ export default function SitePage() {
               />
             )}
             <DateRangePicker
-              value={range}
+              value={loading?.next ?? range}
               zone={zone}
               timeframe={loading?.range ?? timeframe}
               label={loading?.label ?? choiceLabel(range.choice)}
