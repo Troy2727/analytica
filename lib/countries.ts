@@ -24,7 +24,7 @@ function buildIndex(): Map<string, string> {
 export function flagUrl(countryName: string): string {
   codesByName ??= buildIndex();
   const code = codesByName.get(countryName.toLowerCase()) ?? "un";
-  return `https://flagcdn.com/256x192/${code}.png`;
+  return `https://flagcdn.com/${code}.svg`;
 }
 
 /** Upper-case ISO alpha-2 code for a country name, or null when unknown. */

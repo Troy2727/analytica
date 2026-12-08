@@ -1,7 +1,9 @@
 "use client";
 
-import { Check, Copy, Crown, Mail, UserRound, UserPlus, Users, X } from "lucide-react";
+import type { User } from "@supabase/supabase-js";
+import { Check, Copy, Mail, UserPlus, Users, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
+import { PersonAvatar } from "@/components/discuss/person-avatar";
 import { Panel } from "@/components/site/panel";
 import { Button } from "@/components/ui/button";
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,7 +32,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: 
 /** Owner view: invite teammates who can view this site, and see or remove who has access. */
 export default function TeammatesPanel({ domain }: { domain: string }) {
   const [websiteId, setWebsiteId] = useState<string | null>(null);
-  const [ownerEmail, setOwnerEmail] = useState<string | null>(null);
+  const [me, setMe] = useState<User | null>(null);
   // null: not loaded, or the tables don't exist yet (before migration 035).
   const [members, setMembers] = useState<Member[] | null>(null);
   const [invites, setInvites] = useState<Invite[]>([]);
@@ -53,7 +55,7 @@ export default function TeammatesPanel({ domain }: { domain: string }) {
   useEffect(() => {
     supabase.auth.getUser().then(async ({ data: auth }) => {
       if (!auth.user) return;
-      setOwnerEmail(auth.user.email ?? null);
+      setMe(auth.user);
       const { data: site } = await supabase.from("websites").select("id").eq("name", domain).eq("user_id", auth.user.id).order("created_at").limit(1).maybeSingle();
       if (!site) return;
       setWebsiteId(site.id);
@@ -91,7 +93,7 @@ export default function TeammatesPanel({ domain }: { domain: string }) {
     if (!error) load(websiteId!);
   };
 
-  if (!members) return null;
+  if (!members || !me) return null;
 
   return (
     <Panel>
@@ -144,11 +146,11 @@ export default function TeammatesPanel({ domain }: { domain: string }) {
 
         <ItemGroup aria-label="People with access" className="rounded-lg border border-navy-800">
           <Item size="sm" role="listitem">
-            <ItemMedia variant="icon" className="border-navy-700 bg-navy-900 text-emerald-300">
-              <Crown aria-hidden />
+            <ItemMedia>
+              <PersonAvatar id={me.id} user={me} className="h-8 w-8" />
             </ItemMedia>
             <ItemContent className="min-w-0">
-              <ItemTitle className="block w-full truncate text-neutral-100">{ownerEmail ?? "You"}</ItemTitle>
+              <ItemTitle className="block w-full truncate text-neutral-100">{me.email ?? "You"}</ItemTitle>
               <ItemDescription className="text-xs text-neutral-400">Owner (you)</ItemDescription>
             </ItemContent>
           </Item>
@@ -156,8 +158,8 @@ export default function TeammatesPanel({ domain }: { domain: string }) {
             <Fragment key={m.user_id}>
               <ItemSeparator className="bg-navy-800" />
               <Item size="sm" role="listitem">
-                <ItemMedia variant="icon" className="border-navy-700 bg-navy-900 text-blue-300">
-                  <UserRound aria-hidden />
+                <ItemMedia>
+                  <PersonAvatar id={m.user_id} user={me} className="h-8 w-8" />
                 </ItemMedia>
                 <ItemContent className="min-w-0">
                   <ItemTitle className="block w-full truncate text-neutral-100">{m.email}</ItemTitle>

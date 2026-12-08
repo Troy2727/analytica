@@ -1,6 +1,6 @@
 "use client";
 
-import { Info } from "lucide-react";
+import { ArrowDown, ArrowRight, Check, Info, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { compactNumber, formatRate } from "@/lib/format";
@@ -10,23 +10,37 @@ const PLOT_HEIGHT = 224;
 const MIN_BAR = 8;
 const grouped = (n: number) => n.toLocaleString("en-US");
 
+type Bit = { icon: LucideIcon; text: string };
+
 /** The outcome text for one step: short form always, full form on hover/focus. */
-function outcome(step: FunnelStep, index: number, last: boolean, stats: FunnelStats) {
+function outcome(step: FunnelStep, index: number, last: boolean, stats: FunnelStats): { short: Bit[]; lines: Bit[] } {
   if (index === 0) {
     return {
-      short: `→ ${formatRate(stats.entryShare)}`,
-      lines: [`→ ${formatRate(stats.entryShare)} entered (${grouped(step.visitors)})`],
+      short: [{ icon: ArrowRight, text: formatRate(stats.entryShare) }],
+      lines: [{ icon: ArrowRight, text: `${formatRate(stats.entryShare)} entered (${grouped(step.visitors)})` }],
     };
   }
-  const mark = last ? "✓" : "→";
+  const mark = last ? Check : ArrowRight;
   const verb = last ? "converted" : "continued";
   return {
-    short: `${mark} ${formatRate(step.rateFromPrevious)} ↓ ${formatRate(step.droppedPercent)}`,
+    short: [
+      { icon: mark, text: formatRate(step.rateFromPrevious) },
+      { icon: ArrowDown, text: formatRate(step.droppedPercent) },
+    ],
     lines: [
-      `${mark} ${formatRate(step.rateFromPrevious)} ${verb} (${grouped(step.visitors)})`,
-      `↓ ${formatRate(step.droppedPercent)} dropped off (${grouped(step.droppedCount ?? 0)})`,
+      { icon: mark, text: `${formatRate(step.rateFromPrevious)} ${verb} (${grouped(step.visitors)})` },
+      { icon: ArrowDown, text: `${formatRate(step.droppedPercent)} dropped off (${grouped(step.droppedCount ?? 0)})` },
     ],
   };
+}
+
+function BitText({ icon: Icon, text }: Bit) {
+  return (
+    <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
+      <Icon aria-hidden className="h-3 w-3 shrink-0" />
+      {text}
+    </span>
+  );
 }
 
 /** Bar height for `visitors` relative to step 1 (back bars may be 0, front bars keep a sliver). */
@@ -62,7 +76,7 @@ export function FunnelChart({ stats, chartKey }: { stats: FunnelStats; chartKey:
               key={index}
               role="listitem"
               tabIndex={0}
-              aria-label={`Step ${index + 1}, ${name}: ${grouped(step.visitors)} visitors, ${text.lines.join(", ")}`}
+              aria-label={`Step ${index + 1}, ${name}: ${grouped(step.visitors)} visitors, ${text.lines.map((line) => line.text).join(", ")}`}
               className="group min-w-0 rounded-md border-l border-navy-800 pl-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
             >
               <p title={name} className="truncate text-xs font-medium text-neutral-300">
@@ -84,11 +98,15 @@ export function FunnelChart({ stats, chartKey }: { stats: FunnelStats; chartKey:
                   <div className="absolute inset-0 transition-colors duration-150 group-hover:bg-white/10 group-focus-visible:bg-white/10" />
                 </div>
                 <div className="absolute bottom-1 left-1 max-w-[calc(100%-8px)] cursor-default overflow-hidden rounded-md bg-navy-950/70 px-1.5 py-0.5 text-xs shadow-sm ring-1 ring-white/10 backdrop-blur-[4px]">
-                  <p className="font-medium text-white group-focus-within:hidden group-hover:hidden">{text.short}</p>
+                  <p className="flex gap-1.5 font-medium text-white group-focus-within:hidden group-hover:hidden">
+                    {text.short.map((bit, i) => (
+                      <BitText key={i} {...bit} />
+                    ))}
+                  </p>
                   <div className="hidden group-focus-within:block group-hover:block">
                     {text.lines.map((line, i) => (
-                      <p key={line} className={i ? "text-neutral-400" : "font-medium text-white"}>
-                        {line}
+                      <p key={line.text} className={i ? "text-neutral-400" : "font-medium text-white"}>
+                        <BitText {...line} />
                       </p>
                     ))}
                   </div>
