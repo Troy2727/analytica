@@ -1,9 +1,21 @@
 import { pathOf, sourceLabel, UNKNOWN } from "@/lib/analytics";
 import { capitalize } from "@/lib/format";
+import { dimensionValue } from "@/lib/sources-report";
 import type { PageView, Visit } from "@/types";
 
 /** What a General-tab breakdown row can filter by. */
-export type Dimension = "page" | "source" | "country" | "city" | "os" | "device" | "browser";
+export type Dimension = "page" | "source" | "type" | "medium" | "campaign" | "referrer" | "country" | "city" | "os" | "device" | "browser";
+
+/** Dimensions a visit (not a page view) holds: where it came from. */
+type VisitDimension = "source" | "type" | "medium" | "campaign" | "referrer";
+const VISIT_DIMENSIONS: VisitDimension[] = ["source", "type", "medium", "campaign", "referrer"];
+const isVisitDimension = (d: Dimension): d is VisitDimension => (VISIT_DIMENSIONS as Dimension[]).includes(d);
+
+type FilterVisit = Pick<Visit, "source" | "client_session_id" | "medium" | "campaign" | "referrer" | "traffic_type">;
+
+/** A visit's value for a visit dimension; source keeps the Top Visit Sources card's labels. */
+const visitValue = (visit: FilterVisit, dimension: VisitDimension): string =>
+  dimension === "source" ? sourceLabel(visit.source) : dimensionValue(visit as Visit, dimension);
 
 /** "Only sessions where `dimension` is `value`." Values match the breakdown rows' keys. */
 export interface Filter {
@@ -14,6 +26,10 @@ export interface Filter {
 export const DIMENSION_LABELS: Record<Dimension, string> = {
   page: "Page",
   source: "Source",
+  type: "Traffic type",
+  medium: "Medium",
+  campaign: "Campaign",
+  referrer: "Referring site",
   country: "Country",
   city: "City",
   os: "OS",
@@ -27,8 +43,8 @@ const DIMENSIONS = Object.keys(DIMENSION_LABELS) as Dimension[];
 export const cityKey = (view: Pick<PageView, "city" | "region" | "country">) =>
   [view.city || UNKNOWN, view.region || UNKNOWN, view.country || UNKNOWN].join("|");
 
-/** A page view's value for a page-view dimension (everything but source). */
-const viewValue: Record<Exclude<Dimension, "source">, (view: PageView) => string> = {
+/** A page view's value for a page-view dimension. */
+const viewValue: Record<Exclude<Dimension, VisitDimension>, (view: PageView) => string> = {
   page: (view) => pathOf(view.page),
   country: (view) => view.country || UNKNOWN,
   city: cityKey,
@@ -87,16 +103,17 @@ export function inSessionsOf<T extends { client_session_id?: string | null }>(ro
  * they match every filter on their own (a page view can't match a source filter,
  * and a visit can't match a page-view filter).
  */
-export function applyFilters<V extends PageView, S extends Pick<Visit, "source" | "client_session_id">>(
+export function applyFilters<V extends PageView, S extends FilterVisit>(
   pageViews: V[],
   visits: S[],
   filters: Filter[]
 ): { pageViews: V[]; visits: S[] } {
   if (!filters.length) return { pageViews, visits };
 
-  const viewFilters = filters.filter((f): f is Filter & { dimension: Exclude<Dimension, "source"> } => f.dimension !== "source");
-  const sourceFilter = filters.find((f) => f.dimension === "source");
+  const viewFilters = filters.filter((f): f is Filter & { dimension: Exclude<Dimension, VisitDimension> } => !isVisitDimension(f.dimension));
+  const visitFilters = filters.filter((f): f is Filter & { dimension: VisitDimension } => isVisitDimension(f.dimension));
   const viewMatches = (view: V) => viewFilters.every((f) => viewValue[f.dimension](view) === f.value);
+  const visitMatches = (visit: S) => visitFilters.every((f) => visitValue(visit, f.dimension) === f.value);
 
   // Per filter, the sessions with at least one matching row; a session must be in every set.
   const sets: Set<string>[] = viewFilters.map((f) => {
@@ -104,21 +121,21 @@ export function applyFilters<V extends PageView, S extends Pick<Visit, "source" 
     for (const view of pageViews) if (view.client_session_id && viewValue[f.dimension](view) === f.value) ids.add(view.client_session_id);
     return ids;
   });
-  if (sourceFilter) {
+  for (const f of visitFilters) {
     const ids = new Set<string>();
-    for (const visit of visits) if (visit.client_session_id && sourceLabel(visit.source) === sourceFilter.value) ids.add(visit.client_session_id);
+    for (const visit of visits) if (visit.client_session_id && visitValue(visit, f.dimension) === f.value) ids.add(visit.client_session_id);
     sets.push(ids);
   }
   const sessionMatches = (id: string) => sets.every((ids) => ids.has(id));
 
   return {
     pageViews: pageViews.filter((view) =>
-      view.client_session_id ? sessionMatches(view.client_session_id) : !sourceFilter && viewMatches(view)
+      view.client_session_id ? sessionMatches(view.client_session_id) : !visitFilters.length && viewMatches(view)
     ),
     visits: visits.filter((visit) =>
       visit.client_session_id
         ? sessionMatches(visit.client_session_id)
-        : !viewFilters.length && sourceLabel(visit.source) === sourceFilter?.value
+        : !viewFilters.length && visitMatches(visit)
     ),
   };
 }

@@ -1,16 +1,20 @@
 // Receives events from public/tracking-script.js running on customers' sites.
 
 import { NextRequest, NextResponse } from "next/server";
+import { parseBrowserEvent } from "@/lib/browser-events";
 import { CORS_HEADERS } from "@/lib/cors";
 import { parseJsError } from "@/lib/js-errors";
 import { normalizeLinkUrl } from "@/lib/link-url";
 import { supabase } from "@/lib/supabase";
+import { referrerHost, tag, visitOrigin } from "@/lib/traffic-types";
 import { parseVitals } from "@/lib/web-vitals";
 
 export const dynamic = "force-dynamic";
 
+const EVENTS = ["session_start", "pageview", "session_end", "engagement", "outbound_click", "file_download", "web_vitals", "js_error", "custom"] as const;
+
 interface TrackRequest {
-  event: "session_start" | "pageview" | "session_end" | "engagement" | "outbound_click" | "file_download" | "web_vitals" | "js_error";
+  event: (typeof EVENTS)[number];
   domain: string;
   url: string;
   sessionId?: string;
@@ -28,6 +32,13 @@ interface TrackRequest {
   line?: unknown;
   col?: unknown;
   source?: string;
+  referrer?: unknown;
+  utm_source?: unknown;
+  utm_medium?: unknown;
+  utm_campaign?: unknown;
+  utm_term?: unknown;
+  utm_content?: unknown;
+  props?: unknown;
   operatingSystem?: string;
   deviceType?: string;
   browserName?: string;
@@ -74,6 +85,11 @@ export async function POST(request: NextRequest) {
       return reply({ error: "Domain mismatch" }, 400);
     }
 
+    // Unknown types used to get a 201 and be dropped; say so instead.
+    if (!EVENTS.includes(body.event)) {
+      return reply({ error: "Unknown event type" }, 400);
+    }
+
     const sessionId = sessionOf(body);
 
     if (body.event === "pageview") {
@@ -88,10 +104,31 @@ export async function POST(request: NextRequest) {
       });
       if (error) throw error;
     } else if (body.event === "session_start") {
+      let pageHost = "";
+      try {
+        pageHost = new URL(body.url).hostname;
+      } catch {
+        // an unparsable URL just means no same-site check
+      }
+      const tags = {
+        referrer: referrerHost(body.referrer, pageHost),
+        utm_source: tag(body.utm_source),
+        utm_medium: tag(body.utm_medium),
+        utm_campaign: tag(body.utm_campaign),
+        utm_term: tag(body.utm_term),
+        utm_content: tag(body.utm_content),
+      };
+      const origin = visitOrigin(tags, tag(body.source));
       const { error } = await supabase.from("visits").insert({
         website_id: body.domain,
         event: "session_start",
-        source: body.source || "direct",
+        source: origin.source,
+        medium: origin.medium,
+        campaign: origin.campaign,
+        traffic_type: origin.type,
+        referrer: tags.referrer,
+        utm_term: tags.utm_term,
+        utm_content: tags.utm_content,
         client_session_id: sessionId,
       });
       if (error) throw error;
@@ -143,6 +180,17 @@ export async function POST(request: NextRequest) {
         operating_system: (body.operatingSystem || "Unknown").slice(0, 50),
         device_type: (body.deviceType || "Unknown").slice(0, 50),
         browser_name: (body.browserName || "Unknown").slice(0, 50),
+        client_session_id: sessionId,
+      });
+      if (error) throw error;
+    } else if (body.event === "custom") {
+      const event = parseBrowserEvent(body);
+      if (!event) return reply({ error: "Invalid event name" }, 400);
+      const { error } = await supabase.from("browser_events").insert({
+        domain: body.domain,
+        name: event.name,
+        props: event.props,
+        page: body.url.slice(0, 2048),
         client_session_id: sessionId,
       });
       if (error) throw error;

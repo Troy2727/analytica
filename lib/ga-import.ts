@@ -3,6 +3,8 @@
 // database are passed in (lib/google-analytics.ts, lib/import-store.ts), so the
 // whole import can run against fakes in tests.
 
+import { trafficType } from "@/lib/traffic-types";
+
 export const MAX_IMPORTS_PER_SITE = 5;
 export const ROWS_PER_REQUEST = 100_000;
 /** An import that makes no progress for this long (Google keeps refusing) is given up. */
@@ -10,7 +12,7 @@ export const GIVE_UP_AFTER_MS = 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const UNKNOWN = "Unknown";
 
-export type Dimension = "page" | "source" | "country" | "city" | "device" | "browser" | "os";
+export type Dimension = "page" | "source" | "country" | "city" | "device" | "browser" | "os" | "type";
 
 export interface GaReport {
   key: "daily" | Dimension;
@@ -28,6 +30,8 @@ export const GA_REPORTS: GaReport[] = [
   { key: "device", dimensions: ["date", "deviceCategory"], metrics: ["screenPageViews"] },
   { key: "browser", dimensions: ["date", "browser"], metrics: ["screenPageViews"] },
   { key: "os", dimensions: ["date", "operatingSystem"], metrics: ["screenPageViews"] },
+  // Last, so imports already under way keep their place. Classified with our own traffic types (lib/traffic-types).
+  { key: "type", dimensions: ["date", "sessionSource", "sessionMedium", "sessionCampaignName"], metrics: ["sessions"] },
 ];
 
 /** A row as the Data API returns it. */
@@ -82,6 +86,11 @@ export function dimensionValue(dimension: Dimension, row: GaRow): string {
     case "source": {
       const source = text(row, 1);
       return source === "(direct)" || !source || source === "(not set)" ? "direct" : source.slice(0, 1000);
+    }
+    case "type": {
+      // GA writes "(direct)", "(none)", "(organic)"... where a value is missing.
+      const value = (i: number) => (/^\(.*\)$/.test(text(row, i)) ? null : text(row, i) || null);
+      return trafficType({ source: value(1) ?? "direct", medium: value(2), campaign: value(3) });
     }
     case "city":
       return [known(text(row, 1)), known(text(row, 2)), known(text(row, 3))].join("|");

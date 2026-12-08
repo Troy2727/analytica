@@ -33,6 +33,11 @@ export interface Visit {
   created_at: string;
   source: string | null;
   client_session_id?: string | null;
+  // Where the visit came from (migration 032); null on older rows and before it.
+  medium?: string | null;
+  campaign?: string | null;
+  referrer?: string | null;
+  traffic_type?: string | null;
 }
 
 /** Visible, focused time on one page view, sent in pieces (`page_engagement`). */
