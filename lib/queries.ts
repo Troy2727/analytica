@@ -209,10 +209,27 @@ export async function getWebsiteSummaries(userId: string): Promise<WebsiteSummar
     console.error("Loading websites failed:", error.message);
     return [];
   }
+  return withCounts(data ?? []);
+}
 
+/** Sites the user was invited to view as a teammate, oldest invite first. */
+export async function getSharedWebsiteSummaries(userId: string): Promise<WebsiteSummary[]> {
+  const { data, error } = await supabase
+    .from("website_members")
+    .select("websites!inner(id, name, user_id, created_at)")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: true });
+  if (error) {
+    console.error("Loading shared websites failed:", error.message); // before migration 035
+    return [];
+  }
+  return withCounts((data ?? []).map((row) => (row as unknown as { websites: Website }).websites));
+}
+
+async function withCounts(sites: Website[]): Promise<WebsiteSummary[]> {
   const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   return Promise.all(
-    (data ?? []).map(async (site) => {
+    sites.map(async (site) => {
       const [visits, visitsDay, views, viewsDay] = await Promise.all([
         countRows("visits", site.name),
         countRows("visits", site.name, dayAgo),

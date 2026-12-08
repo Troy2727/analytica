@@ -18,6 +18,7 @@ export interface AlertSettings {
   vitals_alerts: boolean;
   traffic_alerts: boolean;
   weekly_summary: boolean;
+  email_alerts: boolean; // also email alerts to the owner (migration 035)
 }
 
 export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
@@ -26,6 +27,7 @@ export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
   vitals_alerts: true,
   traffic_alerts: true,
   weekly_summary: true,
+  email_alerts: true,
 };
 
 const HOUR = 3_600_000;

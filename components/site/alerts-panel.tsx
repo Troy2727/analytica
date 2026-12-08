@@ -18,6 +18,7 @@ const TOGGLES: { key: keyof AlertSettings; title: string; description: string }[
   { key: "vitals_alerts", title: "Web Vitals", description: "Real-user LCP, INP, CLS, FCP or TTFB stay in the poor range for 6 hours" },
   { key: "traffic_alerts", title: "Traffic", description: "Page views fall below the range we expect for this time of day and week" },
   { key: "weekly_summary", title: "Weekly summary", description: "A recap of every site every Monday" },
+  { key: "email_alerts", title: "Email alerts", description: "Also email these alerts to your account's address" },
 ];
 
 const KIND_LABEL: Record<AlertEvent["kind"], string> = {
@@ -122,7 +123,7 @@ export default function AlertsPanel({ domain }: { domain: string }) {
           Alerts
         </CardTitle>
         <CardDescription className="mt-2 text-neutral-400">
-          Get a Discord message when something needs your attention. All alerts are on by default.
+          Get an email or a Discord message when something needs your attention. All alerts are on by default.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6 p-4 sm:p-6">
@@ -143,7 +144,9 @@ export default function AlertsPanel({ domain }: { domain: string }) {
             {!hasDiscord && (
               <div className="flex flex-col gap-3 rounded-lg border border-amber-400/30 bg-amber-400/10 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-sm text-amber-200">
-                  Add your Discord ID to receive alerts. Until then they&apos;re only listed in the history below.
+                  {settings.email_alerts
+                    ? "Alerts go to your email. Add your Discord ID to get them in Discord too."
+                    : "Add your Discord ID or turn on Email alerts to receive alerts. Until then they're only listed in the history below."}
                 </p>
                 <Link
                   href="/settings"

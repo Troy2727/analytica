@@ -14,6 +14,7 @@ import WebhooksPanel from "@/components/site/webhooks-panel";
 import { DocsLink, Panel } from "@/components/site/panel";
 import ReportsPanel from "@/components/site/reports-panel";
 import ShareLinkPanel from "@/components/site/share-link-panel";
+import TeammatesPanel from "@/components/site/teammates-panel";
 import StatusPagePanel from "@/components/site/status-page-panel";
 import TimezoneSetting from "@/components/site/timezone-setting";
 import { allRows } from "@/lib/all-rows";
@@ -136,6 +137,7 @@ export default function SettingsTab({ domain, importReturn }: { domain: string; 
 
       <ExcludedTrafficPanel domain={domain} />
 
+      <TeammatesPanel domain={domain} />
       <ShareLinkPanel domain={domain} />
 
       <StatusPagePanel domain={domain} />

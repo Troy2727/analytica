@@ -25,6 +25,7 @@ test("settings default to on, stored values win", () => {
     vitals_alerts: true,
     traffic_alerts: true,
     weekly_summary: true,
+    email_alerts: true,
   });
   expect(resolveSettings({ traffic_alerts: false })).toMatchObject({ traffic_alerts: false, error_alerts: true });
 });
