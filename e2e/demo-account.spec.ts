@@ -31,7 +31,7 @@ test("demo site page shows analytics, events and PageSpeed scores", async ({ pag
 
   await page.getByRole("tab", { name: "Events" }).click();
   await expect(
-    page.getByText(/Custom Events Overview|No custom events recorded yet/)
+    page.getByText(/Sent from your pages|No events from your pages yet/)
   ).toBeVisible();
 
   await page.getByRole("tab", { name: "Performance" }).click();
