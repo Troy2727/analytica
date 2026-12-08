@@ -1,11 +1,12 @@
 "use client";
 
-import { Check, Copy, Mail, UserPlus, Users, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Check, Copy, Crown, Mail, UserRound, UserPlus, Users, X } from "lucide-react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { Panel } from "@/components/site/panel";
 import { Button } from "@/components/ui/button";
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { supabase } from "@/lib/supabase";
 import { teamErrorText } from "@/lib/team-client";
 import { callWebhookApi } from "@/lib/webhook-client";
@@ -141,37 +142,55 @@ export default function TeammatesPanel({ domain }: { domain: string }) {
           </div>
         )}
 
-        <ul aria-label="People with access" className="divide-y divide-navy-800 rounded-lg border border-navy-800">
-          <li className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-            <span className="min-w-0 truncate text-neutral-100">{ownerEmail ?? "You"}</span>
-            <span className="shrink-0 text-xs text-neutral-400">Owner (you)</span>
-          </li>
+        <ItemGroup aria-label="People with access" className="rounded-lg border border-navy-800">
+          <Item size="sm" role="listitem">
+            <ItemMedia variant="icon" className="border-navy-700 bg-navy-900 text-emerald-300">
+              <Crown aria-hidden />
+            </ItemMedia>
+            <ItemContent className="min-w-0">
+              <ItemTitle className="block w-full truncate text-neutral-100">{ownerEmail ?? "You"}</ItemTitle>
+              <ItemDescription className="text-xs text-neutral-400">Owner (you)</ItemDescription>
+            </ItemContent>
+          </Item>
           {members.map((m) => (
-            <li key={m.user_id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-              <span className="min-w-0 truncate text-neutral-100">{m.email}</span>
-              <span className="flex shrink-0 items-center gap-2 text-xs text-neutral-400">
-                Can view
-                <button type="button" aria-label={`Remove ${m.email}`} onClick={() => remove(m)} className={iconButton}>
-                  <X className="h-4 w-4" />
-                </button>
-              </span>
-            </li>
+            <Fragment key={m.user_id}>
+              <ItemSeparator className="bg-navy-800" />
+              <Item size="sm" role="listitem">
+                <ItemMedia variant="icon" className="border-navy-700 bg-navy-900 text-blue-300">
+                  <UserRound aria-hidden />
+                </ItemMedia>
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="block w-full truncate text-neutral-100">{m.email}</ItemTitle>
+                  <ItemDescription className="text-xs text-neutral-400">Can view</ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <button type="button" aria-label={`Remove ${m.email}`} onClick={() => remove(m)} className={iconButton}>
+                    <X className="h-4 w-4" />
+                  </button>
+                </ItemActions>
+              </Item>
+            </Fragment>
           ))}
           {invites.map((i) => (
-            <li key={i.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-              <span className="flex min-w-0 items-center gap-2 text-neutral-300">
-                <Mail aria-hidden className="h-4 w-4 shrink-0 text-blue-300" />
-                <span className="truncate">{i.email}</span>
-              </span>
-              <span className="flex shrink-0 items-center gap-2 text-xs text-neutral-400">
-                Invited · until {day(i.expires_at)}
-                <button type="button" aria-label={`Cancel invite to ${i.email}`} onClick={() => cancel(i)} className={iconButton}>
-                  <X className="h-4 w-4" />
-                </button>
-              </span>
-            </li>
+            <Fragment key={i.id}>
+              <ItemSeparator className="bg-navy-800" />
+              <Item size="sm" role="listitem">
+                <ItemMedia variant="icon" className="border-navy-700 bg-navy-900 text-blue-300">
+                  <Mail aria-hidden />
+                </ItemMedia>
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="block w-full truncate text-neutral-300">{i.email}</ItemTitle>
+                  <ItemDescription className="text-xs text-neutral-400">Invited · until {day(i.expires_at)}</ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <button type="button" aria-label={`Cancel invite to ${i.email}`} onClick={() => cancel(i)} className={iconButton}>
+                    <X className="h-4 w-4" />
+                  </button>
+                </ItemActions>
+              </Item>
+            </Fragment>
           ))}
-        </ul>
+        </ItemGroup>
 
         {message && (
           <p role="status" className={`text-sm ${message.ok ? "text-emerald-400" : "text-red-400"}`}>
