@@ -14,6 +14,7 @@ import ErrorsTab from "@/components/site/errors-tab";
 import EventsTab from "@/components/site/events-tab";
 import ExpectedTrafficPanel from "@/components/site/expected-traffic-panel";
 import GeneralTab from "@/components/site/general-tab";
+import PagesTab from "@/components/site/pages-tab";
 import SourcesTab from "@/components/site/sources-tab";
 import GoalsTab from "@/components/site/goals-tab";
 import HealthTab from "@/components/site/health-tab";
@@ -38,6 +39,7 @@ import { cn } from "@/lib/utils";
 const TABS = [
   { value: "general", label: "General" },
   { value: "sources", label: "Sources" },
+  { value: "pages", label: "Pages" },
   { value: "audience", label: "Audience" },
   { value: "sessions", label: "Sessions" },
   { value: "goals", label: "Goals" },
@@ -335,6 +337,7 @@ export default function SitePage() {
               onMarkersChange={(markers) => setData({ ...data, markers })}
               belowChart={<ExpectedTrafficPanel domain={domain} />}
               onOpenSources={() => setTab("sources")}
+              onOpenPages={() => setTab("pages")}
             />
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="sources">
@@ -343,6 +346,21 @@ export default function SitePage() {
             ) : (
               <SourcesTab
                 visits={data.visits}
+                pageViews={data.pageViews}
+                engagement={data.engagement}
+                browserEvents={data.browserEvents}
+                timeframe={timeframe}
+                asOf={data.asOf}
+                websiteId={websiteId}
+                onShowGeneral={() => setTab("general")}
+              />
+            )}
+          </TabsContent>
+          <TabsContent aria-busy={loading?.kind === "period" || undefined} value="pages">
+            {placeholders ? (
+              <TabLoading />
+            ) : (
+              <PagesTab
                 pageViews={data.pageViews}
                 engagement={data.engagement}
                 browserEvents={data.browserEvents}

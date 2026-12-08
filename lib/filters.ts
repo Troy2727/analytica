@@ -1,10 +1,24 @@
 import { pathOf, sourceLabel, UNKNOWN } from "@/lib/analytics";
 import { capitalize } from "@/lib/format";
+import { languageName, screenLabel } from "@/lib/screen-language";
 import { dimensionValue } from "@/lib/sources-report";
 import type { PageView, Visit } from "@/types";
 
 /** What a General-tab breakdown row can filter by. */
-export type Dimension = "page" | "source" | "type" | "medium" | "campaign" | "referrer" | "country" | "city" | "os" | "device" | "browser";
+export type Dimension =
+  | "page"
+  | "source"
+  | "type"
+  | "medium"
+  | "campaign"
+  | "referrer"
+  | "country"
+  | "city"
+  | "os"
+  | "device"
+  | "browser"
+  | "screen"
+  | "language";
 
 /** Dimensions a visit (not a page view) holds: where it came from. */
 type VisitDimension = "source" | "type" | "medium" | "campaign" | "referrer";
@@ -35,6 +49,8 @@ export const DIMENSION_LABELS: Record<Dimension, string> = {
   os: "OS",
   device: "Device",
   browser: "Browser",
+  screen: "Screen size",
+  language: "Language",
 };
 
 const DIMENSIONS = Object.keys(DIMENSION_LABELS) as Dimension[];
@@ -51,6 +67,8 @@ const viewValue: Record<Exclude<Dimension, VisitDimension>, (view: PageView) => 
   os: (view) => view.operating_system || UNKNOWN,
   device: (view) => view.device_type || UNKNOWN,
   browser: (view) => view.browser_name || UNKNOWN,
+  screen: (view) => view.screen_size || UNKNOWN,
+  language: (view) => view.language || UNKNOWN,
 };
 
 /** Text for a filter chip: pages get their slash back, cities lose the region and country. */
@@ -58,6 +76,8 @@ export function filterValueLabel({ dimension, value }: Filter): string {
   if (dimension === "page") return `/${value}`;
   if (dimension === "city") return value.split("|")[0];
   if (dimension === "device") return capitalize(value);
+  if (dimension === "screen") return screenLabel(value);
+  if (dimension === "language") return languageName(value);
   return value;
 }
 

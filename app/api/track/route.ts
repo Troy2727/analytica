@@ -6,6 +6,7 @@ import { CORS_HEADERS } from "@/lib/cors";
 import { clientIp, isBot } from "@/lib/excluded-traffic";
 import { parseJsError } from "@/lib/js-errors";
 import { normalizeLinkUrl } from "@/lib/link-url";
+import { parseLanguage, parseScreenSize } from "@/lib/screen-language";
 import { supabase } from "@/lib/supabase";
 import { referrerHost, tag, visitOrigin } from "@/lib/traffic-types";
 import { parseVitals } from "@/lib/web-vitals";
@@ -43,6 +44,8 @@ interface TrackRequest {
   operatingSystem?: string;
   deviceType?: string;
   browserName?: string;
+  screenSize?: unknown;
+  language?: unknown;
 }
 
 const SESSION_ID = /^session-[0-9a-f]{16}$/;
@@ -114,6 +117,9 @@ export async function POST(request: NextRequest) {
         operating_system: body.operatingSystem || "Unknown",
         device_type: body.deviceType || "Unknown",
         browser_name: body.browserName || "Unknown",
+        // A bad value is left out, not a reason to lose the view.
+        screen_size: parseScreenSize(body.screenSize),
+        language: parseLanguage(body.language),
         client_session_id: sessionId,
       });
       if (error) throw error;

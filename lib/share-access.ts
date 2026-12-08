@@ -62,7 +62,7 @@ export async function getSharedPayload(site: { id: string; name: string }, timef
   const views = () => {
     const q = admin
       .from("page_views")
-      .select("page, created_at, city, region, country, operating_system, device_type, browser_name, client_session_id")
+      .select("page, created_at, city, region, country, operating_system, device_type, browser_name, screen_size, language, client_session_id")
       .eq("domain", domain)
       .order("id");
     return since ? q.gte("created_at", since) : q;
