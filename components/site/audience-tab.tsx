@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import LiveNowPanel from "@/components/site/live-now-panel";
 import { DocsLink, Panel } from "@/components/site/panel";
+import ReturningPanel from "@/components/site/returning-panel";
 import TrafficHeatmapPanel from "@/components/site/traffic-heatmap-panel";
 import WorldMapPanel from "@/components/site/world-map-panel";
 import { Button } from "@/components/ui/button";
@@ -34,7 +35,7 @@ interface Props {
   asOf: number;
 }
 
-/** Where visitors are and when they come: the world map and the busiest-times heatmap. Owner view only. */
+/** Where visitors are and when they come: the world map, the busiest-times heatmap and returning visitors. Owner view only. */
 export default function AudienceTab({ domain, websiteId, timeframe, asOf }: Props) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [metric, setMetric] = useState<Metric>("sessions");
@@ -163,6 +164,7 @@ export default function AudienceTab({ domain, websiteId, timeframe, asOf }: Prop
         <>
           {view === "period" && <WorldMapPanel rows={state.data.countries} metric={metric} timeframe={timeframe} />}
           <TrafficHeatmapPanel rows={state.data.heat} metric={metric} timezone={timezone} timeframe={timeframe} notice={prompt} />
+          {view === "period" && <ReturningPanel domain={domain} timeframe={timeframe} asOf={asOf} timezone={timezone} />}
         </>
       )}
     </div>

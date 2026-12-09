@@ -48,6 +48,16 @@ change its password, Discord ID or demo website.
 <table>
   <tr>
     <td width="50%" valign="top">
+      <img src="docs/icons/route.svg" width="20" height="20" alt="" /> <b>Page paths</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Pick a page and see where visitors went next, step by step, or pick an end page and see how they got there. Click any page to open the next step; repeat views of the same page can be skipped. On phones the steps are ranked lists. On the Pages tab, under <b>Show: Paths</b>.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/icons/repeat.svg" width="20" height="20" alt="" /> <b>Returning visitors</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      New and returning visitors per day, how many came back the next day and after a week, time on site by first-visit day, and a curve of how many keep coming back. Visitors are recognised by a random id kept in the browser's storage for 13 months. On the Audience tab.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <img src="docs/icons/search.svg" width="20" height="20" alt="" /> <b>Keywords from Search Console</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
       Connect Google Search Console and see the search terms that brought people to the site, and the pages they landed on, with clicks, impressions, click rate and average position. Teammates can read it too. On the Keywords tab.
     </td>

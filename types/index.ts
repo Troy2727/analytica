@@ -40,6 +40,7 @@ export interface Visit {
   campaign?: string | null;
   referrer?: string | null;
   traffic_type?: string | null;
+  visitor_id?: string | null; // the tracking script's visitor id (migration 038); null on older rows
 }
 
 /** Visible, focused time on one page view, sent in pieces (`page_engagement`). */

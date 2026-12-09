@@ -192,12 +192,28 @@
     }
   }
 
-  function randomId() {
+  function randomId(prefix) {
     var bytes = new Uint8Array(8);
     crypto.getRandomValues(bytes);
-    return "session-" + Array.from(bytes, function (b) {
+    return (prefix || "session-") + Array.from(bytes, function (b) {
       return b.toString(16).padStart(2, "0");
     }).join("");
+  }
+
+  // An anonymous random id for this browser, sent with session_start so a visit
+  // can count as a return (Audience → Returning). Replaced after 13 months.
+  var KEY_VISITOR = "analytica_visitor";
+  var KEY_VISITOR_SINCE = "analytica_visitor_since";
+  var VISITOR_MS = 395 * 24 * 60 * 60 * 1000;
+  function visitorId() {
+    var id = load(KEY_VISITOR);
+    var since = Number(load(KEY_VISITOR_SINCE));
+    if (!id || !since || Date.now() - since > VISITOR_MS) {
+      id = randomId("visitor-");
+      save(KEY_VISITOR, id);
+      save(KEY_VISITOR_SINCE, String(Date.now()));
+    }
+    return id;
   }
 
   // Called before every page view: replaces a missing or expired session, then
@@ -212,7 +228,7 @@
     if (!id || !expires) {
       sessionId = randomId();
       save(KEY_ID, sessionId);
-      post(Object.assign({ event: "session_start", url: window.location.href, sessionId: sessionId }, context, origin));
+      post(Object.assign({ event: "session_start", url: window.location.href, sessionId: sessionId, visitorId: visitorId() }, context, origin));
     } else {
       sessionId = id;
     }

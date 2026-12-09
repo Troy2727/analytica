@@ -20,6 +20,7 @@ interface TrackRequest {
   domain: string;
   url: string;
   sessionId?: string;
+  visitorId?: unknown;
   engagedMs?: unknown;
   targetUrl?: unknown;
   lcp?: unknown;
@@ -49,6 +50,7 @@ interface TrackRequest {
 }
 
 const SESSION_ID = /^session-[0-9a-f]{16}$/;
+const VISITOR_ID = /^visitor-[0-9a-f]{16}$/;
 const MAX_ENGAGED_MS = 30 * 60 * 1000;
 
 /** The script's session id, or null when it is missing or malformed (older cached scripts send none). */
@@ -150,6 +152,8 @@ export async function POST(request: NextRequest) {
         utm_term: tags.utm_term,
         utm_content: tags.utm_content,
         client_session_id: sessionId,
+        // A bad value is left out, not a reason to lose the visit (migration 038).
+        visitor_id: typeof body.visitorId === "string" && VISITOR_ID.test(body.visitorId) ? body.visitorId : null,
       });
       if (error) throw error;
     } else if (body.event === "engagement") {
