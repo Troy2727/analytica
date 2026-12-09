@@ -18,14 +18,18 @@ export interface EngagementPiece {
   created_at: string;
 }
 
+// One formatter per timezone: making a new one costs ~50x a format() call, and
+// dayKey runs for every visit and engagement row.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
 /** "YYYY-MM-DD" of an instant in a timezone. */
 export function dayKey(ms: number, timezone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(ms);
+  let format = formatters.get(timezone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" });
+    formatters.set(timezone, format);
+  }
+  return format.format(ms);
 }
 
 /** Days between two day keys (b − a). */
