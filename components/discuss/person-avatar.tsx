@@ -12,10 +12,33 @@ function hash(text: string) {
   return h;
 }
 
-/** A portrait photo for someone without their own (randomuser.me's portrait set, picked by user id). */
+const headshot = (p: string) => `https://images.unsplash.com/${p}?auto=format&fit=crop&w=160&h=160&q=80`;
+
+// Clear, well-lit headshots for people without their own photo.
+const PORTRAITS = {
+  women: [
+    "photo-1494790108377-be9c29b29330",
+    "photo-1544005313-94ddf0286df2",
+    "photo-1534528741775-53994a69daeb",
+    "photo-1531123897727-8f129e1688ce",
+    "photo-1487412720507-e7ab37603c6f",
+    "photo-1508214751196-bcfd4ca60f91",
+  ].map(headshot),
+  men: [
+    "photo-1507003211169-0a1dd7228f2d",
+    "photo-1500648767791-00dcc994a43e",
+    "photo-1506794778202-cad84cf45f1d",
+    "photo-1570295999919-56ceb5ecca61",
+    "photo-1539571696357-5a69c17a67c6",
+    "photo-1527980965255-d3b416303d12",
+  ].map(headshot),
+};
+
+/** A portrait photo for someone without their own, picked by user id. */
 function portrait(id: string) {
   const h = hash(id);
-  return `https://randomuser.me/api/portraits/${h % 2 ? "women" : "men"}/${h % 100}.jpg`;
+  const set = PORTRAITS[h % 2 ? "women" : "men"];
+  return set[Math.floor(h / 2) % set.length];
 }
 
 /** Your account photo when you have one, otherwise a portrait photo chosen from the id. */
