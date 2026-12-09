@@ -8,13 +8,15 @@ import { needsCode } from "@/lib/two-step";
 
 /**
  * The signed-in Supabase user, kept in sync with sign-in and sign-out.
- * With `{ required: true }`, logged-out visitors are sent to /sign-in.
+ * With `{ required: true }`, logged-out visitors are sent to /sign-in, and
+ * someone who signs out here is sent to the landing page.
  */
 export default function useUser({ required = false } = {}) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [codeNeeded, setCodeNeeded] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -33,7 +35,8 @@ export default function useUser({ required = false } = {}) {
       })
       .finally(() => active && setLoading(false));
 
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") setSignedOut(true);
       apply(session?.user ?? null, session);
       setLoading(false);
     });
@@ -44,8 +47,8 @@ export default function useUser({ required = false } = {}) {
   }, []);
 
   useEffect(() => {
-    if (required && !loading && !user) router.push("/sign-in");
-  }, [required, loading, user, router]);
+    if (required && !loading && !user) router.push(signedOut ? "/" : "/sign-in");
+  }, [required, loading, user, signedOut, router]);
 
   return { user, loading, codeNeeded };
 }
