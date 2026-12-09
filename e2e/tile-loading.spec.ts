@@ -100,7 +100,8 @@ async function open(page: Page, script: Script) {
   await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 });
   await page.evaluate((site) => localStorage.removeItem(`compare-period:${site}`), SITE);
   await page.goto(`/site/${SITE}`);
-  await expect(value(page, "Total Visits")).toHaveText("21"); // Lifetime: both weeks
+  // Lifetime: both weeks. The first load still pages through the live demo's other tables, which can take a while.
+  await expect(value(page, "Total Visits")).toHaveText("21", { timeout: 30_000 });
 }
 
 const picker = (page: Page) => page.getByRole("combobox").first();

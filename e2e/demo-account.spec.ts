@@ -26,7 +26,7 @@ test("demo site page shows analytics, events and PageSpeed scores", async ({ pag
 
   await signIn(page);
   await page.goto(`/site/${DEMO_SITE}`);
-  await expect(page.getByText(`Analytics for ${DEMO_SITE}`)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(`Analytics for ${DEMO_SITE}`)).toBeVisible({ timeout: 30_000 }); // Lifetime pages through every demo row
   await expect(page.getByText("Total Visits")).toBeVisible();
 
   await page.getByRole("tab", { name: "Events" }).click();
@@ -52,7 +52,7 @@ test("demo account can open settings", async ({ page }) => {
 test("the menu's Discuss stays on the site page you're on; from the websites list it opens Discuss", async ({ page }) => {
   await signIn(page);
   await page.goto(`/site/${DEMO_SITE}`);
-  await expect(page.getByText(`Analytics for ${DEMO_SITE}`)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(`Analytics for ${DEMO_SITE}`)).toBeVisible({ timeout: 30_000 }); // Lifetime pages through every demo row
 
   // On a site page: its own Discuss tab, so going back is one click on another tab.
   await page.getByRole("button", { name: "Account menu" }).click();
