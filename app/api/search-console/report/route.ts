@@ -4,6 +4,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { googleConfig } from "@/lib/google-analytics";
+import { demoKeywords } from "@/lib/demo-keywords";
 import { googleFailure } from "@/lib/import-auth";
 import { isDemoUser } from "@/lib/report-auth";
 import { isDay, scAccessToken, searchReport } from "@/lib/search-console";
@@ -35,7 +36,9 @@ export async function GET(request: NextRequest) {
     websiteId = shared?.website_id as string | undefined;
   }
   if (!websiteId) return NextResponse.json({ error: "not_found" }, { status: 404 });
-  const canConnect = !!own && !!googleConfig() && !(await isDemoUser(db, userId));
+  // The public demo account can't connect Google, so it sees sample data instead.
+  if (await isDemoUser(db, userId)) return NextResponse.json({ status: "ok", canConnect: false, sample: true, siteUrl: "", ...demoKeywords(domain, start, end, show) });
+  const canConnect = !!own && !!googleConfig();
 
   const { data: link } = await db.from("search_console_links").select("status, site_url").eq("website_id", websiteId).maybeSingle();
   if (!link || link.status === "connecting") return NextResponse.json({ status: "not_connected", canConnect });

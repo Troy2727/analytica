@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { demoKeywords } from "../lib/demo-keywords";
 
 // The Keywords tab on the demo site, with Search Console's answers faked by
 // routing /api/search-console/*: no Google account is needed or touched.
@@ -69,4 +70,21 @@ test.describe("keywords tab", () => {
     await expect(panel(page).getByText(/has no verified Search Console property for/)).toBeVisible();
     await expect(panel(page).getByRole("button", { name: "Connect again" })).toBeVisible();
   });
+
+  test("the demo account sees sample search terms, labelled as samples", async ({ page }) => {
+    await openKeywords(page, { status: "ok", canConnect: false, sample: true, siteUrl: "", ...demoKeywords(SITE, "2026-11-01", "2026-11-28", "query") });
+    await expect(panel(page).getByText("analytica analytics").locator("visible=true").first()).toBeVisible();
+    await expect(panel(page).getByText(/Sample search data for the demo account/)).toBeVisible();
+    await expect(panel(page).getByText(/From the Search Console property/)).toHaveCount(0);
+  });
+});
+
+test("demo keywords scale with the range and add up to their totals", () => {
+  const week = demoKeywords("site.test", "2026-11-01", "2026-11-07", "query");
+  const month = demoKeywords("site.test", "2026-11-01", "2026-11-28", "query");
+  expect(month.totals.clicks).toBeGreaterThan(week.totals.clicks * 3.5);
+  expect(week.rows.reduce((sum, r) => sum + r.clicks, 0)).toBe(week.totals.clicks);
+  const pages = demoKeywords("site.test", "2026-11-01", "2026-11-07", "page");
+  expect(pages.rows[0].key).toBe("https://site.test/");
+  expect(pages.rows.every((r) => r.ctr !== null && r.ctr <= 1)).toBe(true);
 });
