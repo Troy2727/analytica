@@ -27,7 +27,7 @@ const PORTRAITS = {
   men: [
     "photo-1507003211169-0a1dd7228f2d",
     "photo-1500648767791-00dcc994a43e",
-    "photo-1506794778202-cad84cf45f1d",
+    "photo-1560250097-0b93528c311a",
     "photo-1570295999919-56ceb5ecca61",
     "photo-1539571696357-5a69c17a67c6",
     "photo-1527980965255-d3b416303d12",
