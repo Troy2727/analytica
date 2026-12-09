@@ -24,7 +24,7 @@ export default function UserMenu({ user }: { user: User }) {
 
   async function signOut() {
     await supabase.auth.signOut();
-    router.push("/sign-in");
+    router.push("/");
   }
 
   return (

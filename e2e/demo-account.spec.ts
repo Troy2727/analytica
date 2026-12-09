@@ -20,6 +20,15 @@ test("demo account signs in and sees its website on the dashboard", async ({ pag
   await expect(page.getByText("No websites added yet")).toHaveCount(0);
 });
 
+test("logging out goes to the landing page, not sign-in", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Log out" }).click();
+  await expect(page).toHaveURL(/\/$/, { timeout: 15_000 });
+  await page.waitForTimeout(1_000); // nothing moves it on to /sign-in afterwards
+  await expect(page).toHaveURL(/\/$/);
+});
+
 test("demo site page shows analytics, events and PageSpeed scores", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
