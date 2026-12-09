@@ -157,6 +157,54 @@ export async function getPeriodData(domain: string, start: number, end: number):
   return { pageViews: v.data ?? [], visits: s.data ?? [], imported };
 }
 
+export interface ReturningData {
+  visits: { visitor_id: string | null; client_session_id: string | null; created_at: string }[];
+  engagement: { client_session_id: string | null; engaged_ms: number; created_at: string }[];
+  /** Each visitor's first visit ever, from all history (visitor_first_seen, migration 038). */
+  firstSeen: Map<string, string>;
+}
+
+const FIRST_SEEN_BATCH = 500;
+
+/** Visits with a visitor id and engagement in [start, end), plus every visitor's first visit. */
+export async function getReturningData(domain: string, start: number, end: number): Promise<ReturningData> {
+  const from = new Date(start).toISOString();
+  const to = new Date(end).toISOString();
+  const [v, e] = await Promise.all([
+    allRows(() =>
+      supabase
+        .from("visits")
+        .select("visitor_id, client_session_id, created_at")
+        .eq("website_id", domain)
+        .not("visitor_id", "is", null)
+        .gte("created_at", from)
+        .lt("created_at", to)
+        .order("session_id")
+        .returns<ReturningData["visits"]>()
+    ),
+    allRows(() =>
+      supabase
+        .from("page_engagement")
+        .select("client_session_id, engaged_ms, created_at")
+        .eq("domain", domain)
+        .gte("created_at", from)
+        .lt("created_at", to)
+        .order("id")
+        .returns<ReturningData["engagement"]>()
+    ),
+  ]);
+  const error = v.error ?? e.error;
+  if (error) throw error;
+  const ids = [...new Set(v.data.map((r) => r.visitor_id).filter((id): id is string => !!id))];
+  const firstSeen = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += FIRST_SEEN_BATCH) {
+    const { data, error: rpcError } = await supabase.rpc("visitor_first_seen", { p_domain: domain, p_ids: ids.slice(i, i + FIRST_SEEN_BATCH) });
+    if (rpcError) throw rpcError;
+    for (const row of (data ?? []) as { visitor_id: string; first_seen: string }[]) firstSeen.set(row.visitor_id, row.first_seen);
+  }
+  return { visits: v.data, engagement: e.data, firstSeen };
+}
+
 /** How many page views plus visits [start, end) holds, without reading them. */
 export async function countPeriodRows(domain: string, start: number, end: number): Promise<number> {
   const from = new Date(start).toISOString();
