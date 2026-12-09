@@ -12,7 +12,8 @@ function hash(text: string) {
   return h;
 }
 
-const headshot = (p: string) => `https://images.unsplash.com/${p}?auto=format&fit=crop&w=160&h=160&q=80`;
+// Cropped around the face, so the whole head sits in the middle of the circle.
+const headshot = (p: string) => `https://images.unsplash.com/${p}?auto=format&fit=facearea&facepad=3&w=160&h=160&q=80`;
 
 // Clear, well-lit headshots for people without their own photo.
 const PORTRAITS = {
