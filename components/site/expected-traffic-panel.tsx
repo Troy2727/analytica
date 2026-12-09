@@ -162,7 +162,7 @@ export default function ExpectedTrafficPanel({ domain }: { domain: string }) {
             </button>
           </p>
         ) : state.kind === "loading" ? (
-          <div className="h-[280px] animate-pulse rounded-lg bg-navy-800/40" aria-busy="true" />
+          <div className="h-[280px] animate-pulse rounded-lg bg-navy-800/40 motion-reduce:animate-none" aria-busy="true" />
         ) : (
           <>
             {state.ready.state === "learning" && (
