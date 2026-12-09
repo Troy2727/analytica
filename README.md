@@ -48,6 +48,52 @@ change its password, Discord ID or demo website.
 <table>
   <tr>
     <td width="50%" valign="top">
+      <img src="docs/icons/search.svg" width="20" height="20" alt="" /> <b>Keywords from Search Console</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Connect Google Search Console and see the search terms that brought people to the site, and the pages they landed on, with clicks, impressions, click rate and average position. Teammates can read it too. On the Keywords tab.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/icons/key-round.svg" width="20" height="20" alt="" /> <b>2-step login</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Turn on a code from an authenticator app: scan the QR code (or type the setup key), confirm one code, and every sign-in asks for a fresh one. Until the code is entered, the account can't read any site data, from the dashboard or the API. In Settings.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/icons/users.svg" width="20" height="20" alt="" /> <b>Teammates</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Invite people by email to view a site. The link works once, for that address, for 7 days. Teammates see the report tabs under <b>Shared with you</b>, but not Health, Discuss or Settings, and you can remove them at any time. On the Settings tab.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/icons/mail-warning.svg" width="20" height="20" alt="" /> <b>Email alerts</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Every smart alert can now arrive by email as well as by Discord DM. It's on by default, with one switch to turn it off. On the Settings tab.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/icons/file-text.svg" width="20" height="20" alt="" /> <b>Pages, entry and exit pages</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Every page with its views, plus the page each visit started on (entry pages) and ended on (exit pages, with the exit rate). The General tab also gains Screen Sizes and Languages cards, which you can click to filter. On the Pages tab.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/icons/compass.svg" width="20" height="20" alt="" /> <b>Sources</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Where visits come from, grouped by traffic type (Direct, Search, Social, AI chat, Email and more), source and medium, campaign or referring site. Each row shows visits, engaged visits, time and goal rate, with a chart of the top rows. On the Sources tab.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/icons/mouse-pointer-click.svg" width="20" height="20" alt="" /> <b>Events sent from your pages</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Call <code>your_tracking("signup", { props: { plan: "pro" } })</code> on your page and the event is saved with up to 25 properties. Each one has a chart and a table, and opens to its countries and pages. On the Events tab, beside the events sent from your server.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/icons/calendar-range.svg" width="20" height="20" alt="" /> <b>Date range picker</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Presets or any days on a calendar, in the site's timezone. Compare against the previous period, the same weekdays, last year or days you pick. The range is kept in the URL, and on phones it opens as a sheet.
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <img src="docs/icons/eye-off.svg" width="20" height="20" alt="" /> <b>Excluded traffic</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Bots are never counted. List IP addresses or ranges to leave out (your office, say), or open the site once with <code>?analytica=ignore</code> to stop counting your own browser (<code>?analytica=track</code> undoes it). On the Settings tab.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <img src="docs/icons/globe.svg" width="20" height="20" alt="" /> <b>Audience: visitor globe and busiest times</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
       A WebGL globe of where your visitors come from (drag to turn it, unroll it into a flat map, pick a country to face it) beside a ranked countries table, and a weekday-by-hour heatmap of your busiest times in the site's timezone. On the Audience tab.
     </td>
