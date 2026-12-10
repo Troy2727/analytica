@@ -123,7 +123,8 @@ test("the General tab reads site_overview; raw rows load only for the tabs that 
   await expect(page.getByText("Top Pages")).toBeVisible({ timeout: 30_000 });
   expect(rowReads).toEqual([]);
 
-  const rowRead = page.waitForRequest((r) => r.method() === "GET" && r.url().includes("/rest/v1/page_views?"));
+  // The Events tab lists the server's events.
+  const rowRead = page.waitForRequest((r) => r.method() === "GET" && r.url().includes("/rest/v1/events?"));
   await page.getByRole("tab", { name: "Events", exact: true }).click();
   await rowRead;
 });

@@ -10,6 +10,7 @@ import type { Marker } from "@/lib/markers";
 import type { Filter } from "@/lib/filters";
 import type { Overview, OverviewList } from "@/lib/overview";
 import type { BrowserEvent } from "@/lib/browser-events";
+import type { KeyCount } from "@/lib/events-report";
 import type { CountedBucket } from "@/lib/report-series";
 import type { SourceDimension, SourceSums } from "@/lib/sources-report";
 import type { PageShow, PageSums } from "@/lib/pages-report";
@@ -519,6 +520,56 @@ export async function getGoalsReport(
     throw new Error(error.message);
   }
   return data as GoalsData;
+}
+
+/** What events_report (migration 044) returns. */
+export interface EventsData {
+  rows: { name: string; count: number; visits: number }[];
+  total: { count: number; visits: number };
+  keys: string[];
+  buckets: CountedBucket[];
+  first: number | null;
+}
+
+/** The Events tab's table and chart of events sent from pages, computed in the database; null before migration 044. */
+export async function getEventsReport(domain: string, start: number | null, end: number | null, hourly: boolean, keys: string[] | null): Promise<EventsData | null> {
+  const { data, error, status } = await supabase.rpc("events_report", {
+    p_domain: domain,
+    p_from: start === null ? null : new Date(start).toISOString(),
+    p_to: end === null ? null : new Date(end).toISOString(),
+    p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    p_hourly: hourly,
+    p_keys: keys,
+  });
+  if (error) {
+    if (error.code === "PGRST202" || status === 404) return null;
+    throw new Error(error.message);
+  }
+  return data as EventsData;
+}
+
+/** What event_detail (migration 044) returns for one event. */
+export interface EventDetailData {
+  events: number;
+  names: KeyCount[];
+  values: (KeyCount & { detail: string })[];
+  countries: KeyCount[];
+  pages: KeyCount[];
+}
+
+/** One event's details, countries and pages, computed in the database; null before migration 044. */
+export async function getEventDetail(domain: string, start: number | null, end: number | null, name: string): Promise<EventDetailData | null> {
+  const { data, error, status } = await supabase.rpc("event_detail", {
+    p_domain: domain,
+    p_from: start === null ? null : new Date(start).toISOString(),
+    p_to: end === null ? null : new Date(end).toISOString(),
+    p_name: name,
+  });
+  if (error) {
+    if (error.code === "PGRST202" || status === 404) return null;
+    throw new Error(error.message);
+  }
+  return data as EventDetailData;
 }
 
 export async function getOverview(domain: string, start: number | null, end: number | null, filters: Filter[], hourly: boolean): Promise<Overview | null> {
