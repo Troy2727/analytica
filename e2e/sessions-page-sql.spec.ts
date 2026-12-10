@@ -86,7 +86,7 @@ test.describe("sessions_page matches the Sessions tab's own list", () => {
 
 test("the Sessions tab reads a page of sessions, not the period's rows", async ({ page, isMobile }) => {
   test.skip(isMobile, "Same requests on every viewport");
-  test.describe.configure({ timeout: 90_000 });
+  test.setTimeout(90_000);
   const api = await demoApi(page);
   const now = new Date();
   const probe = await pageSql(api, new Date(now.getTime() - 24 * HOUR), now, "", 1, 0);
