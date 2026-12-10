@@ -12,18 +12,17 @@ import { DocsLink } from "@/components/site/panel";
 import { RankedList } from "@/components/site/ranked-list";
 import ReportChart from "@/components/site/report-chart";
 import ReportTable, { type Column } from "@/components/site/report-table";
+import { TabLoading } from "@/components/site/skeleton";
+import { type EventRows, useEventDetail, useEventsReport } from "@/hooks/useEventsReport";
 import { countByEventName } from "@/lib/analytics";
-import type { BrowserEvent } from "@/lib/browser-events";
-import { type CountRow, detailNames, detailValues, eventCountries, eventPages, type EventRow, eventsReport } from "@/lib/events-report";
+import { type CountRow, type EventRow } from "@/lib/events-report";
 import { compactNumber, longDate } from "@/lib/format";
-import { countSeries } from "@/lib/report-series";
 import { isHourly } from "@/lib/timeframe";
-import type { CustomEvent, PageView } from "@/types";
+import type { CustomEvent } from "@/types";
 
 const section = "border-navy-800 bg-gradient-to-br from-blue-900/20 to-black shadow-lg";
 const navButton = "static bg-navy-800 text-neutral-100 hover:bg-navy-700 hover:text-neutral-100";
 const glass = "border-navy-800 bg-navy-900/20 text-neutral-100 backdrop-blur-sm hover:bg-navy-900/80";
-const DEFAULT_PLOTTED = 5;
 
 const count = (v: number | null) => (v === null ? "—" : compactNumber(v));
 const COLUMNS: Column<EventRow>[] = [
@@ -36,31 +35,49 @@ const ranked = (rows: CountRow[]) => rows.map((r) => ({ key: r.key, count: r.cou
 
 interface Props {
   events: CustomEvent[];
-  browserEvents: BrowserEvent[];
-  pageViews: PageView[];
+  domain: string;
+  timeframe: string;
+  asOf: number;
+}
+
+interface Period {
+  domain: string;
   timeframe: string;
   asOf: number;
 }
 
 /** Events sent from the site's pages (a report per event name) and, apart, the events sent from the owner's server. */
-export default function EventsTab({ events, browserEvents, pageViews, timeframe, asOf }: Props) {
+export default function EventsTab({ events, domain, timeframe, asOf }: Props) {
   return (
     <div className="space-y-6">
-      <PageEvents events={browserEvents} pageViews={pageViews} timeframe={timeframe} asOf={asOf} />
+      <PageEvents domain={domain} timeframe={timeframe} asOf={asOf} />
       <ServerEvents events={events} />
     </div>
   );
 }
 
-function PageEvents({ events, pageViews, timeframe, asOf }: { events: BrowserEvent[]; pageViews: PageView[]; timeframe: string; asOf: number }) {
+function Failed({ text, onRetry }: { text: string; onRetry: () => void }) {
+  return (
+    <Card className={section}>
+      <CardContent className="flex flex-col items-center gap-4 p-8 text-center text-sm text-neutral-100">
+        <p>{text}</p>
+        <Button variant="outline" className={glass} onClick={onRetry}>
+          Retry
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+function PageEvents({ domain, timeframe, asOf }: Period) {
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const report = useMemo(() => eventsReport(events), [events]);
-  const plotted = chosen ?? report.rows.slice(0, DEFAULT_PLOTTED).map((r) => r.name);
-  const points = useMemo(() => countSeries(events, (e) => e.name, plotted, timeframe, asOf), [events, plotted, timeframe, asOf]);
+  const { report, plotted, points, rows, error, retry } = useEventsReport({ domain, timeframe, asOf, chosen });
 
-  if (events.length === 0) {
+  if (!report) return error ? <Failed text="Events couldn't be loaded." onRetry={retry} /> : <TabLoading />;
+
+  if (report.rows.length === 0) {
     return (
       <Card className={section}>
         <CardContent className="p-12 text-center">
@@ -75,7 +92,7 @@ function PageEvents({ events, pageViews, timeframe, asOf }: { events: BrowserEve
   }
 
   const row = open ? report.rows.find((r) => r.name === open) : undefined;
-  if (row) return <EventDetail row={row} events={events.filter((e) => e.name === row.name)} pageViews={pageViews} onBack={() => setOpen(null)} />;
+  if (row) return <EventDetail row={row} domain={domain} timeframe={timeframe} asOf={asOf} rows={rows} onBack={() => setOpen(null)} />;
 
   return (
     <Card className={section}>
@@ -105,13 +122,12 @@ function PageEvents({ events, pageViews, timeframe, asOf }: { events: BrowserEve
   );
 }
 
-function EventDetail({ row, events, pageViews, onBack }: { row: EventRow; events: BrowserEvent[]; pageViews: PageView[]; onBack: () => void }) {
-  const names = useMemo(() => detailNames(events), [events]);
+function EventDetail({ row, rows, onBack, ...period }: Period & { row: EventRow; rows: EventRows | null; onBack: () => void }) {
+  const { detail: report, error, retry } = useEventDetail({ ...period, name: row.name, rows });
+  const names = report?.names ?? [];
   const [detail, setDetail] = useState<string | null>(null);
   const shownDetail = detail ?? names[0] ?? null;
-  const values = useMemo(() => (shownDetail ? detailValues(events, shownDetail) : []), [events, shownDetail]);
-  const countries = useMemo(() => eventCountries(events, pageViews), [events, pageViews]);
-  const pages = useMemo(() => eventPages(events), [events]);
+  const values = useMemo(() => (report && shownDetail ? report.valuesOf(shownDetail) : []), [report, shownDetail]);
   const kpis = [
     { label: "Events", value: compactNumber(row.count) },
     { label: "Visits", value: compactNumber(row.visits) },
@@ -140,37 +156,45 @@ function EventDetail({ row, events, pageViews, onBack }: { row: EventRow; events
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
-        {shownDetail ? (
-          <RankedList
-            title="Details"
-            icon={Tag}
-            rows={ranked(values)}
-            action={
-              <Select value={shownDetail} onValueChange={setDetail}>
-                <SelectTrigger aria-label="Detail" className={`h-7 w-[150px] text-xs ${glass}`}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="max-h-56 border-navy-800 bg-navy-900 text-neutral-100">
-                  {names.map((n) => (
-                    <SelectItem key={n} value={n} className="focus:bg-navy-800 [&>span:last-child]:truncate">
-                      {n}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            }
-          />
+      {!report ? (
+        error ? (
+          <Failed text="This event's details couldn't be loaded." onRetry={retry} />
         ) : (
-          <Card className={section}>
-            <CardContent className="p-8 text-center text-sm text-neutral-400">
-              This event was sent without details. Add them with <code className="text-emerald-200">{"{ props: { … } }"}</code>.
-            </CardContent>
-          </Card>
-        )}
-        <RankedList title="Countries" icon={Globe2} rows={ranked(countries)} />
-        <RankedList title="Pages" icon={FileText} rows={ranked(pages)} />
-      </div>
+          <TabLoading />
+        )
+      ) : (
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+          {shownDetail ? (
+            <RankedList
+              title="Details"
+              icon={Tag}
+              rows={ranked(values)}
+              action={
+                <Select value={shownDetail} onValueChange={setDetail}>
+                  <SelectTrigger aria-label="Detail" className={`h-7 w-[150px] text-xs ${glass}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-56 border-navy-800 bg-navy-900 text-neutral-100">
+                    {names.map((n) => (
+                      <SelectItem key={n} value={n} className="focus:bg-navy-800 [&>span:last-child]:truncate">
+                        {n}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              }
+            />
+          ) : (
+            <Card className={section}>
+              <CardContent className="p-8 text-center text-sm text-neutral-400">
+                This event was sent without details. Add them with <code className="text-emerald-200">{"{ props: { … } }"}</code>.
+              </CardContent>
+            </Card>
+          )}
+          <RankedList title="Countries" icon={Globe2} rows={ranked(report.countries)} />
+          <RankedList title="Pages" icon={FileText} rows={ranked(report.pages)} />
+        </div>
+      )}
     </div>
   );
 }
