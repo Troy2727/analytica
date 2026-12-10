@@ -179,7 +179,7 @@ export function LiveCard({ domain, card }: { domain: string; card: CardWindow })
               <Cell
                 label="Uptime"
                 value={stats.uptime === null ? "—" : `${stats.uptime}%`}
-                hint={stats.uptime === null ? "no checks" : stats.uptime < 100 ? "had downtime" : "all checks passed"}
+                hint={stats.uptime === null ? "no checks" : stats.uptime < 100 ? "had downtime" : "no downtime"}
                 status={stats.uptime === null ? undefined : uptimeStatus(stats.uptime)}
               />
             </div>
