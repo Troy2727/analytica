@@ -153,8 +153,9 @@ async function scriptRows(page: Page) {
     );
   }
   await page.route("**/rest/v1/markers?*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
-  // The list then comes from the scripted rows, as before migration 045 (e2e/sessions-page-sql.spec.ts covers the database's pages).
-  await page.route("**/rest/v1/rpc/sessions_page*", (route) =>
+  // The list and the Errors tab then come from the scripted rows, as before migrations 045 and 046
+  // (e2e/sessions-page-sql.spec.ts and e2e/vitals-errors-sql.spec.ts cover the database's side).
+  await page.route(/\/rest\/v1\/rpc\/(sessions_page|errors_report)/, (route) =>
     route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ code: "PGRST202", message: "not found" }) })
   );
 }

@@ -143,17 +143,19 @@ test("a tab reads only its own tables", async ({ page, isMobile }) => {
   await page.goto(`/site/${DOMAIN}`);
   await expect(page.getByText("Top Pages")).toBeVisible({ timeout: 30_000 });
 
-  const errorsRead = page.waitForRequest((r) => r.method() === "GET" && r.url().includes("/rest/v1/js_errors?"));
-  await page.getByRole("tab", { name: "Errors", exact: true }).click();
-  await errorsRead;
+  const eventsRead = page.waitForRequest((r) => r.method() === "GET" && r.url().includes("/rest/v1/events?"));
+  await page.getByRole("tab", { name: "Events", exact: true }).click();
+  await eventsRead;
   await page.waitForLoadState("networkidle");
-  expect([...tables]).toEqual(["js_errors"]);
+  expect([...tables]).toEqual(["events"]);
 
-  // Performance then adds the table it needs, and doesn't read js_errors again.
+  // Errors asks the database for its groups and reads no table; back on Events, events aren't read again.
   tables.clear();
-  const vitalsRead = page.waitForRequest((r) => r.method() === "GET" && r.url().includes("/rest/v1/web_vitals?"));
-  await page.getByRole("tab", { name: "Performance", exact: true }).click();
-  await vitalsRead;
+  const errorsCall = page.waitForRequest((r) => r.url().includes("/rest/v1/rpc/errors_report"));
+  await page.getByRole("tab", { name: "Errors", exact: true }).click();
+  await errorsCall;
   await page.waitForLoadState("networkidle");
-  expect([...tables]).toEqual(["web_vitals"]);
+  await page.getByRole("tab", { name: "Events", exact: true }).click();
+  await page.waitForLoadState("networkidle");
+  expect([...tables]).toEqual([]);
 });

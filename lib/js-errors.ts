@@ -71,6 +71,44 @@ export function sparkline(rows: JsError[], start: number, end: number, bars: num
   return counts;
 }
 
+/** One error group as the Errors tab lists it (errors_report, migration 046, returns the same). */
+export interface ErrorSummary {
+  name: string;
+  message: string;
+  count: number;
+  sessions: number;
+  lastSeen: string;
+  /** The newest occurrence's id. */
+  newest: string;
+  /** Occurrences per slice of the sparkline. */
+  bars: number[];
+}
+
+export interface ErrorsReport {
+  total: number;
+  /** Sessions with at least one error. */
+  sessions: number;
+  groups: ErrorSummary[];
+}
+
+/** The Errors tab's numbers over `rows` (newest first): the sparkline runs from the earliest error (or `end`, if earlier) to `end`. */
+export function errorsReport(rows: JsError[], end: number, bars: number): ErrorsReport {
+  const start = Math.min(...rows.map((row) => Date.parse(row.created_at)), end);
+  return {
+    total: rows.length,
+    sessions: new Set(rows.map((row) => row.client_session_id).filter(Boolean)).size,
+    groups: groupErrors(rows).map((group) => ({
+      name: group.name,
+      message: group.message,
+      count: group.occurrences.length,
+      sessions: group.sessions,
+      lastSeen: group.lastSeen,
+      newest: group.occurrences[0].id,
+      bars: sparkline(group.occurrences, start, end, bars),
+    })),
+  };
+}
+
 const FRAME = /((?:https?|file):\/\/[^\s()]+?):(\d+):(\d+)/;
 
 /** Where the error was thrown, "url:line:col": the first frame of the stack, else the reported file. */

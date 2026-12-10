@@ -61,10 +61,8 @@ const VIEWER_TABS = TABS.filter((t) => !OWNER_TABS.has(t.value));
 const PLACEHOLDER_DELAY_MS = 150;
 
 // Tabs that list or regroup the period's raw rows, and the tables each reads: those load only when the tab is open.
-// (Sources, Pages, Goals and Events' page events ask the database for their numbers themselves, and Sessions reads a page at a time.)
+// (Sources, Pages, Goals, Events' page events, Performance and Errors ask the database for their numbers themselves, and Sessions reads a page at a time.)
 const TAB_TABLES: Record<string, readonly RowTable[]> = {
-  performance: ["webVitals"],
-  errors: ["jsErrors"],
   "custom-events": ["events"],
 };
 const NO_ROWS: SiteRows = { pageViews: [], visits: [], events: [], browserEvents: [], engagement: [], linkEvents: [], webVitals: [], jsErrors: [] };
@@ -453,7 +451,7 @@ export default function SitePage() {
             )}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="performance">
-            {placeholders || !rows || !ready("performance") ? <TabLoading /> : <PerformanceTab domain={domain} webVitals={rows.webVitals} />}
+            {placeholders ? <TabLoading /> : <PerformanceTab domain={domain} vitals={{ timeframe, asOf: data.asOf }} />}
           </TabsContent>
           {isOwner && (
             <TabsContent aria-busy={loading?.kind === "period" || undefined} value="health">
@@ -461,7 +459,7 @@ export default function SitePage() {
             </TabsContent>
           )}
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="errors">
-            {placeholders || !rows || !ready("errors") ? <TabLoading /> : <ErrorsTab errors={rows.jsErrors} asOf={data.asOf} onOpenSession={openSession} />}
+            {placeholders ? <TabLoading /> : <ErrorsTab domain={domain} timeframe={timeframe} asOf={data.asOf} onOpenSession={openSession} />}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="custom-events">
             {rows && ready("custom-events") ? (
