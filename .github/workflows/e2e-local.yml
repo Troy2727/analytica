@@ -68,15 +68,19 @@ jobs:
         APP_URL: http://localhost:3000
 
     - name: Install Playwright browser
-      run: npx playwright install --with-deps chromium
+      # The download fails now and then on GitHub's runners: try up to 3 times.
+      run: |
+        for i in 1 2 3; do npx playwright install --with-deps chromium && exit 0; echo "Install failed (try $i), retrying"; sleep 15; done
+        exit 1
 
     - name: Run E2E tests
       run: npm test
       env:
         BASE_URL: http://localhost:3000
 
-    - name: Upload traces and server log on failure
-      if: failure()
+    # Also when every test passed on a retry: the failed tries' traces show why they were flaky.
+    - name: Upload traces and server log
+      if: always()
       uses: actions/upload-artifact@v4
       with:
         name: playwright-traces-local
