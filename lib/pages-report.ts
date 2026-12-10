@@ -4,7 +4,7 @@
 
 import { pathOf } from "@/lib/analytics";
 import type { BrowserEvent } from "@/lib/browser-events";
-import { sessionFacts, type SourceRow, summarize } from "@/lib/sources-report";
+import { sessionFacts, type SourceRow, type SourceSums, sourcesFromSums, summarize } from "@/lib/sources-report";
 import type { Engagement, PageView } from "@/types";
 
 export type PageShow = "all" | "entry" | "exit";
@@ -79,20 +79,49 @@ export function allPagesReport(pageViews: PageView[], engagement: Engagement[]):
   const ms = new Map<string, number>();
   for (const row of engagement) ms.set(pageKey(row), (ms.get(pageKey(row)) ?? 0) + row.engaged_ms);
 
-  const row = (key: string, viewCount: number, visits: number, engagedMs: number, entryCount: number, exitCount: number): PageRow => ({
-    key,
-    views: viewCount,
-    visits,
-    avgTimeS: viewCount ? engagedMs / viewCount / 1000 : null,
-    entries: entryCount,
-    exits: exitCount,
-    exitRate: viewCount ? (exitCount / viewCount) * 100 : null,
-  });
-  const rows = [...views].map(([key, n]) => row(key, n, sessions.get(key)?.size ?? 0, ms.get(key) ?? 0, entryCounts.get(key) ?? 0, exitCounts.get(key) ?? 0));
+  const rows = [...views].map(([key, n]) =>
+    pageRow({ key, views: n, visits: sessions.get(key)?.size ?? 0, ms: ms.get(key) ?? 0, entries: entryCounts.get(key) ?? 0, exits: exitCounts.get(key) ?? 0 })
+  );
   rows.sort(byCount((r) => r.views));
   const allSessions = new Set(pageViews.flatMap((v) => (v.client_session_id ? [v.client_session_id] : [])));
   const allMs = engagement.reduce((sum, r) => sum + r.engaged_ms, 0);
-  return { rows, total: row("Total", pageViews.length, allSessions.size, allMs, entries.length, exits.length) };
+  return { rows, total: pageRow({ key: "Total", views: pageViews.length, visits: allSessions.size, ms: allMs, entries: entries.length, exits: exits.length }) };
+}
+
+/** A page's counts: what pages_report (migration 042) returns per page for All pages. */
+export interface PageSums {
+  key: string;
+  views: number;
+  visits: number;
+  ms: number;
+  entries: number;
+  exits: number;
+}
+
+/** A table row from a page's counts. */
+function pageRow({ key, views, visits, ms, entries, exits }: PageSums): PageRow {
+  return {
+    key,
+    views,
+    visits,
+    avgTimeS: views ? ms / views / 1000 : null,
+    entries,
+    exits,
+    exitRate: views ? (exits / views) * 100 : null,
+  };
+}
+
+/** The three tables from the database's counts, in the same order as from rows. */
+export function pagesFromSums(all: PageSums[], total: Omit<PageSums, "key">, entry: SourceSums[]) {
+  const allRows = all.map(pageRow).sort(byCount((r) => r.views));
+  // Exit pages are counted without time on page, as exitPagesReport does.
+  const exitRows = all.filter((p) => p.exits > 0).map((p) => pageRow({ ...p, ms: 0 })).sort(byCount((r) => r.exits));
+  const entryTable = sourcesFromSums(entry);
+  return {
+    all: { rows: allRows, total: pageRow({ key: "Total", ...total }) },
+    entry: { rows: entryTable.rows.sort(byCount((r) => r.visits)), total: entryTable.total },
+    exit: { rows: exitRows, total: pageRow({ key: "Total", ...total, ms: 0 }) },
+  };
 }
 
 /** Entry pages: visits grouped by the page they started on, with the Sources tab's engagement columns. */
