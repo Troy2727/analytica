@@ -1,7 +1,9 @@
 import { test, expect, type Page, type Route } from "@playwright/test";
-import { agentIntro, cardRange, summarizeCard } from "@/lib/agent-card";
+import { agentIntro, cardRange, focusAnswer, summarizeCard } from "@/lib/agent-card";
 import {
   agentCardFor,
+  agentFocus,
+  agentQuestion,
   agentShouldReply,
   filterThreads,
   groupMessages,
@@ -68,9 +70,44 @@ test.describe("discussion rules", () => {
       { views: [at(0), at(0), at(2), at(5)], previousViews: 2, sources: ["google", null, "google", " "], errors: 3, checks: [true, true, false, true] },
       range
     );
-    expect(stats).toEqual({ views: 4, change: 100, topSource: { name: "google", visits: 2 }, errors: 3, uptime: 75, hourly: [2, 0, 1] });
+    expect(stats).toEqual({
+      views: 4,
+      previousViews: 2,
+      change: 100,
+      topSource: { name: "google", visits: 2 },
+      sources: [
+        { name: "google", visits: 2 },
+        { name: "Direct", visits: 2 },
+      ],
+      errors: 3,
+      uptime: 75,
+      hourly: [2, 0, 1],
+    });
     const empty = summarizeCard({ views: [], previousViews: 0, sources: [], errors: 0, checks: [] }, range);
     expect(empty).toMatchObject({ change: null, topSource: null, uptime: null });
+  });
+
+  test("D8 follow-up questions: what each asks, the agent's intro and the card's answer", () => {
+    expect(agentFocus("@Analytica Where did visitors come from?")).toBe("sources");
+    expect(agentFocus("@Analytica which referrers?")).toBe("sources");
+    expect(agentFocus("@Analytica Any errors?")).toBe("errors");
+    expect(agentFocus("@Analytica was it down? check uptime")).toBe("errors");
+    expect(agentFocus("@Analytica Compare with the day before")).toBe("compare");
+    expect(agentFocus("@Analytica what changed?")).toBeUndefined();
+    expect(agentQuestion([{ author_kind: "user", body: "@Analytica Any errors?" }, { author_kind: "user", body: "ok" }])).toBe("@Analytica Any errors?");
+    expect(agentQuestion([{ author_kind: "user", body: "@Analytica Any errors?" }, { author_kind: "agent", body: "Here" }])).toBeNull();
+    expect(agentIntro({ hours: 24, focus: "sources" })).toBe("Here's where your visitors came from in the last 24 hours.");
+    expect(agentIntro({ from: "a", to: "b", focus: "compare" })).toContain("compared with the day before");
+
+    const base = summarizeCard({ views: [], viewCount: 165, previousViews: 122, sources: ["direct", "direct", "x.com", null, "google"], errors: 0, checks: [true] }, { from: 0, to: HOUR });
+    expect(focusAnswer("sources", base)).toBe("Most visits came from direct (2 visits), then x.com (1 visit) and Direct (1 visit).");
+    expect(focusAnswer("errors", base)).toBe("No JavaScript errors, and no downtime.");
+    expect(focusAnswer("compare", base)).toBe("165 page views, up 35% on the day before (122).");
+    expect(focusAnswer("errors", { ...base, errors: 3, uptime: 99.5 })).toBe("3 JavaScript errors, and uptime was 99.5%. The Errors tab has the details.");
+    expect(focusAnswer("errors", { ...base, uptime: null })).toBe("No JavaScript errors, and no uptime checks ran.");
+    expect(focusAnswer("compare", { ...base, change: null })).toBe("165 page views. The day before had none to compare with.");
+    expect(focusAnswer("sources", { ...base, sources: [] })).toBe("No visits in this window yet.");
+    expect(focusAnswer("sources", { ...base, sources: [{ name: "direct", visits: 1 }] })).toBe("Every visit came from direct (1 visit).");
   });
 
   test("D6 messages group by author within five minutes; a card ends a group", () => {
@@ -183,7 +220,10 @@ async function script(page: Page, threads = seedThreads()) {
   await page.route("**/rest/v1/rpc/thread_unread_counts*", (route) => json(route, [{ thread_id: threads[1].id, unread: 2 }]));
   await page.route("**/api/threads/*/agent", (route) => {
     const id = route.request().url().split("/api/threads/")[1].split("/")[0];
-    const row: ThreadMessage = { id: `m-${messages.length + 1}`, thread_id: id, author_kind: "agent", author_id: null, body: agentIntro({ hours: 24 }), card: { hours: 24 }, created_at: new Date().toISOString() };
+    // Like the real route: a follow-up question gets a card that answers it.
+    const focus = agentFocus(agentQuestion(messages.filter((m) => m.thread_id === id)) ?? "");
+    const card = { hours: 24, ...(focus && { focus }) };
+    const row: ThreadMessage = { id: `m-${messages.length + 1}`, thread_id: id, author_kind: "agent", author_id: null, body: agentIntro(card), card, created_at: new Date().toISOString() };
     messages.push(row);
     return json(route, row, 201);
   });
@@ -277,6 +317,30 @@ test.describe("discuss page", () => {
     await expect(thread.getByTestId("agent-badge")).toBeVisible();
     await expect(thread.getByTestId("live-card")).toContainText("Last 24 hours");
     expect(writes.find((w) => w.table === "thread_messages")?.body).toMatchObject({ author_kind: "user", body: "@Analytica what changed?" });
+  });
+
+  test("P10 a follow-up chip asks @Analytica, whose card answers it first", async ({ page }) => {
+    const writes = await script(page);
+    await signIn(page);
+    await page.goto("/discuss?thread=11111111-1111-4111-8111-111111111111", { waitUntil: "domcontentloaded" });
+    const thread = page.getByTestId("thread-view");
+    await expect(thread.getByTestId("live-card")).toContainText("news.ycombinator.com", { timeout: 20_000 });
+    const chips = thread.getByTestId("follow-ups");
+    await expect(chips.getByRole("button")).toHaveText(["Where did visitors come from?", "Any errors?", "Compare with the day before"]);
+
+    await chips.getByRole("button", { name: "Where did visitors come from?" }).click();
+    await expect(thread.getByTestId("live-card")).toHaveCount(2);
+    expect(writes.filter((w) => w.table === "thread_messages").map((w) => w.body)).toEqual([
+      expect.objectContaining({ author_kind: "user", body: "@Analytica Where did visitors come from?" }),
+    ]);
+    await expect(thread.getByTestId("message").filter({ hasText: "Here's where your visitors came from in the last 24 hours." })).toBeVisible();
+    const answer = thread.getByTestId("live-card").last();
+    await expect(answer.getByTestId("card-answer")).toHaveText("Most visits came from news.ycombinator.com (2 visits), then Direct (1 visit).");
+    await expect(answer.locator("[data-answers]")).toHaveCount(1);
+    await expect(answer.locator("[data-answers]")).toContainText("Top source");
+    // The chips move to the newest card; the first card still has no answer line.
+    await expect(thread.getByTestId("follow-ups")).toHaveCount(1);
+    await expect(thread.getByTestId("live-card").first().getByTestId("card-answer")).toHaveCount(0);
   });
 
   test("P4 Discuss on a marker starts its thread and opens it", async ({ page }) => {

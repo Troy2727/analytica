@@ -18,8 +18,26 @@ export interface Thread {
   last_message_at: string;
 }
 
-/** What the agent's live card shows: a fixed window, or the last N hours at the moment it is drawn. */
-export type CardWindow = { from: string; to: string } | { hours: number };
+/** What a follow-up question is about: the card answers it above its numbers. */
+export type CardFocus = "sources" | "errors" | "compare";
+
+/** What the agent's live card shows: a fixed window, or the last N hours at the moment it is drawn; `focus` when it answers a question. */
+export type CardWindow = ({ from: string; to: string } | { hours: number }) & { focus?: CardFocus };
+
+/** The chips under the agent's newest card: tapping one asks @Analytica that question. */
+export const FOLLOW_UPS: { focus: CardFocus; question: string }[] = [
+  { focus: "sources", question: "Where did visitors come from?" },
+  { focus: "errors", question: "Any errors?" },
+  { focus: "compare", question: "Compare with the day before" },
+];
+
+/** What a question to the agent is about, from its words; none of these: the usual card. */
+export function agentFocus(body: string): CardFocus | undefined {
+  if (/\b(sources?|came from|come from|referr\w*)\b/i.test(body)) return "sources";
+  if (/\b(errors?|bugs?|crash\w*|uptime|downtime)\b/i.test(body)) return "errors";
+  if (/\b(compare\w*|day before|yesterday)\b/i.test(body)) return "compare";
+  return undefined;
+}
 
 export interface ThreadMessage {
   id: string;
@@ -76,16 +94,20 @@ export function agentCardFor(thread: Pick<Thread, "anchor_at">): CardWindow {
 }
 
 /**
- * The agent should answer when the newest user message mentions it and the
- * agent hasn't replied since. Messages must be oldest first.
+ * The question the agent should answer: the newest user message that mentions
+ * it, when the agent hasn't replied since. Messages must be oldest first.
  */
-export function agentShouldReply(messages: Pick<ThreadMessage, "author_kind" | "body">[]): boolean {
+export function agentQuestion(messages: Pick<ThreadMessage, "author_kind" | "body">[]): string | null {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
-    if (m.author_kind === "agent") return false;
-    if (mentionsAgent(m.body)) return true;
+    if (m.author_kind === "agent") return null;
+    if (mentionsAgent(m.body)) return m.body;
   }
-  return false;
+  return null;
+}
+
+export function agentShouldReply(messages: Pick<ThreadMessage, "author_kind" | "body">[]): boolean {
+  return agentQuestion(messages) !== null;
 }
 
 export interface MessageGroup {
