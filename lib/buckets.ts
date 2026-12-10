@@ -61,9 +61,14 @@ export function previousBucketMoment(start: number, windowMs: number, hourly: bo
   return start - windowMs + (hourly ? 0 : 12 * 60 * 60 * 1000);
 }
 
-/** The same rows moved `ms` later, so a previous period lines up with the current one. */
-export function shiftRows<T extends { created_at: string }>(rows: T[], ms: number): T[] {
-  return rows.map((row) => ({ ...row, created_at: new Date(new Date(row.created_at).getTime() + ms).toISOString() }));
+/**
+ * The same buckets moved `ms` later, so a previous period lines up with the current one.
+ * Daily buckets move from midday, so a daylight-saving change between the periods can't
+ * land one on the wrong date.
+ */
+export function shiftBuckets(buckets: Bucket[], ms: number, hourly: boolean): Bucket[] {
+  const from = hourly ? 0 : 12 * 60 * 60 * 1000;
+  return buckets.map((bucket) => ({ ...bucket, start: bucketStart(new Date(bucket.start + from + ms).toISOString(), hourly) }));
 }
 
 /**

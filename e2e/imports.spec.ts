@@ -23,6 +23,7 @@ import {
   yearChunks,
 } from "@/lib/ga-import";
 import { addImportedDays, importedDayStart, type ImportedSummary, mergeCities, mergeTally, totalsOf } from "@/lib/imported";
+import { overviewFromRows } from "@/lib/overview";
 
 const row = (dims: string[], metrics: number[]): GaRow => ({
   dimensionValues: dims.map((value) => ({ value })),
@@ -102,9 +103,10 @@ test.describe("import rules", () => {
       ],
       lists: {},
     };
-    expect(totalsOf(views, visits, null)).toEqual({ visits: 2, pageViews: 3, bounceRate: 50, visitDuration: 60, pagesPerSession: 1.5 });
+    const native = overviewFromRows({ pageViews: views, visits }, [], false);
+    expect(totalsOf(native, null)).toEqual({ visits: 2, pageViews: 3, bounceRate: 50, visitDuration: 60, pagesPerSession: 1.5 });
     // sessions 2 + 20, bounces 1 + 8, seconds 120 + 1000
-    expect(totalsOf(views, visits, imported)).toEqual({ visits: 22, pageViews: 53, bounceRate: 41, visitDuration: 51, pagesPerSession: 53 / 22 });
+    expect(totalsOf(native, imported)).toEqual({ visits: 22, pageViews: 53, bounceRate: 41, visitDuration: 51, pagesPerSession: 53 / 22 });
 
     expect(mergeTally([{ label: "Direct Traffic", count: 3 }], [{ value: "direct", count: 5 }, { value: "google", count: 4 }], (v) => (v === "direct" ? "Direct Traffic" : v))).toEqual([
       { label: "Direct Traffic", count: 8 },
@@ -337,6 +339,8 @@ async function scriptDashboard(page: Page, summary: ImportedSummary | null = SUM
   await page.route("**/rest/v1/page_views?*", (r) => (r.request().method() === "GET" && !r.request().url().includes("select=id") ? json(r, views) : r.fallback()));
   await page.route("**/rest/v1/visits?*", (r) => (r.request().method() === "GET" ? json(r, visits) : r.fallback()));
   await page.route("**/rest/v1/rpc/imported_summary*", (r) => json(r, summary ?? { daily: [], lists: {} }));
+  // The row path, as before migration 040: the dashboard's numbers come from the rows scripted here.
+  await page.route("**/rest/v1/rpc/site_overview*", (r) => json(r, { code: "PGRST202", message: "scripted: no site_overview" }, 404));
 }
 
 async function signIn(page: Page) {

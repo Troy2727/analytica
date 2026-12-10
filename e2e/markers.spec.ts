@@ -136,6 +136,10 @@ async function scriptRows(page: Page, markers: Marker[], views = seedViews()) {
   await page.route("**/rest/v1/rpc/imported_summary*", (route: Route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "null" })
   );
+  // The row path, as before migration 040: the dashboard's numbers come from the rows scripted here.
+  await page.route("**/rest/v1/rpc/site_overview*", (route: Route) =>
+    route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ code: "PGRST202", message: "scripted: no site_overview" }) })
+  );
   await page.route("**/rest/v1/markers*", async (route: Route) => {
     const req = route.request();
     if (req.method() === "GET") {

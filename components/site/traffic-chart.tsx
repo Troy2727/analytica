@@ -13,23 +13,13 @@ import { Skeleton } from "@/components/site/skeleton";
 import { Switch } from "@/components/site/switch";
 import useElementSize from "@/hooks/useElementSize";
 import { METRICS, type Metric } from "@/lib/analytics";
-import {
-  type Bucket,
-  bucketStart,
-  buildBuckets,
-  type ComparedBucket,
-  mergeBuckets,
-  previousBucketMoment,
-  shiftRows,
-} from "@/lib/buckets";
+import { type Bucket, bucketStart, type ComparedBucket, mergeBuckets, previousBucketMoment, shiftBuckets } from "@/lib/buckets";
 import { changeOf } from "@/lib/compare";
 import { formatDuration } from "@/lib/format";
-import { addImportedDays, type ImportedDay } from "@/lib/imported";
+import { addImportedDays, type ImportedDay, type ImportedSummary } from "@/lib/imported";
 import { crowdPins, type MarkerPin, pinsOf, type SharedMarker } from "@/lib/markers";
-import type { PeriodData } from "@/lib/queries";
-import { isHourly, withinTimeframe } from "@/lib/timeframe";
+import { isHourly } from "@/lib/timeframe";
 import { cn } from "@/lib/utils";
-import type { PageView, Visit } from "@/types";
 
 // Tab order; the first two keep their original colors.
 const SERIES = {
@@ -41,11 +31,10 @@ const SERIES = {
 
 export type Series = Metric;
 
-/** The previous period, ready to draw: its rows and how far to shift them onto the current window. */
+/** The previous period, ready to draw: its buckets and imported days, and how far to shift them onto the current window. */
 export interface ChartComparison {
-  previous: PeriodData;
+  previous: { buckets: Bucket[]; imported: ImportedSummary | null };
   windowMs: number;
-  asOf: number;
 }
 
 /** Per-series Y axis: bounce is a fixed 0-100% scale, duration is formatted as time. */
@@ -66,8 +55,7 @@ const CLOSE_DELAY_MS = 150;
 const MIN_PIN_GAP_PX = 26; // a little less than a pin's 28 px tap target
 
 export default function TrafficChart({
-  pageViews,
-  visits,
+  buckets,
   timeframe,
   series,
   onSeriesChange,
@@ -78,8 +66,8 @@ export default function TrafficChart({
   domain,
   loading = false,
 }: {
-  pageViews: PageView[];
-  visits: Visit[];
+  /** The period's hourly or daily buckets. */
+  buckets: Bucket[];
   timeframe: string;
   series: Series;
   onSeriesChange: (series: Series) => void;
@@ -113,14 +101,12 @@ export default function TrafficChart({
   const shownPins = useMemo(() => (showMarkers ? pins : []), [showMarkers, pins]);
 
   const data: (Bucket | ComparedBucket)[] = useMemo(() => {
-    const asOf = comparison?.asOf;
-    const native = buildBuckets(withinTimeframe(pageViews, timeframe, asOf), withinTimeframe(visits, timeframe, asOf), hourly);
-    const current = hourly ? native : addImportedDays(native, imported ?? []);
+    const current = hourly ? buckets : addImportedDays(buckets, imported ?? []);
     if (!comparison) return current;
     const { previous, windowMs } = comparison;
-    const previousNative = buildBuckets(shiftRows(previous.pageViews, windowMs), shiftRows(previous.visits, windowMs), hourly);
+    const previousNative = shiftBuckets(previous.buckets, windowMs, hourly);
     return mergeBuckets(current, hourly ? previousNative : addImportedDays(previousNative, previous.imported?.daily ?? [], windowMs));
-  }, [pageViews, visits, timeframe, hourly, comparison, imported]);
+  }, [buckets, hourly, comparison, imported]);
 
   const chartData = useMemo(() => {
     const have = new Set(data.map((b) => b.start));

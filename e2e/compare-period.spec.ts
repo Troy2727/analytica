@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { pagesPerSession, pagesPerSessionValue } from "@/lib/analytics";
-import { buildBuckets, mergeBuckets, previousBucketMoment, shiftRows } from "@/lib/buckets";
+import { buildBuckets, mergeBuckets, previousBucketMoment, shiftBuckets } from "@/lib/buckets";
 import { changeOf, changeTone, formatChange } from "@/lib/compare";
 import { formatRange } from "@/lib/format";
 import { comparisonWindows } from "@/lib/timeframe";
@@ -93,23 +93,28 @@ test("previous rows line up with their counterpart bucket", () => {
   const windowMs = DAY;
   const currentStart = new Date(2026, 10, 22, 12).getTime();
   const current = buildBuckets([pv(new Date(currentStart + HOUR).toISOString())], [], true);
-  const previous = buildBuckets(shiftRows([pv(new Date(currentStart - windowMs + HOUR).toISOString())], windowMs), [], true);
+  const previous = shiftBuckets(buildBuckets([pv(new Date(currentStart - windowMs + HOUR).toISOString())], [], true), windowMs, true);
   const merged = mergeBuckets(current, previous);
   expect(merged).toHaveLength(1);
   expect(merged[0]).toMatchObject({ start: currentStart + HOUR, pageViews: 1, prev_pageViews: 1 });
 
   // A bucket only the previous side has: counts are 0, session values null.
-  const onlyPrevious = mergeBuckets([], buildBuckets(shiftRows([pv(new Date(currentStart).toISOString(), "s")], windowMs), [], true));
+  const onlyPrevious = mergeBuckets([], shiftBuckets(buildBuckets([pv(new Date(currentStart).toISOString(), "s")], [], true), windowMs, true));
   expect(onlyPrevious[0]).toMatchObject({ pageViews: 0, bounceRate: null, prev_pageViews: 1, prev_bounceRate: 100 });
 
   // Daily buckets work the same way.
   const day = new Date(2026, 10, 10).getTime();
   const daily = mergeBuckets(
     buildBuckets([pv(new Date(day + 5 * HOUR).toISOString())], [], false),
-    buildBuckets(shiftRows([pv(new Date(day - 7 * DAY + 5 * HOUR).toISOString())], 7 * DAY), [], false)
+    shiftBuckets(buildBuckets([pv(new Date(day - 7 * DAY + 5 * HOUR).toISOString())], [], false), 7 * DAY, false)
   );
   expect(daily).toHaveLength(1);
   expect(daily[0]).toMatchObject({ start: day, pageViews: 1, prev_pageViews: 1 });
+
+  // Across a daylight-saving change (US clocks fell back on Nov 1, 2026) a day still lands on its date.
+  const afterChange = new Date(2026, 10, 2).getTime();
+  const weekBefore = buildBuckets([pv(new Date(2026, 9, 26, 5).toISOString())], [], false);
+  expect(shiftBuckets(weekBefore, 7 * DAY, false)[0].start).toBe(afterChange);
 });
 
 test("a bucket with no sessions has no bounce or duration", () => {

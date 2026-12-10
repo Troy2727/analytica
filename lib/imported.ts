@@ -2,10 +2,10 @@
 // Imported rows are daily totals, so they add to day buckets, totals and lists;
 // rates are re-weighted by visits. Pure, safe in the browser.
 
-import { buildSessions, type Session } from "@/lib/analytics";
 import { type Bucket, bucketStart } from "@/lib/buckets";
 import type { Dimension } from "@/lib/ga-import";
-import type { LocationTally, PageView, Tally, Visit } from "@/types";
+import type { Overview } from "@/lib/overview";
+import type { LocationTally, Tally } from "@/types";
 
 export interface ImportedDay {
   day: string; // YYYY-MM-DD
@@ -41,21 +41,13 @@ export interface Totals {
   pagesPerSession: number | null;
 }
 
-const secondsOf = (session: Session) =>
-  (new Date(session[session.length - 1].created_at).getTime() - new Date(session[0].created_at).getTime()) / 1000;
-
 /**
- * The headline numbers with imported days added. Without history this matches
- * the native definitions exactly: bounce and duration over sessions built from
- * page views, pages per session over the visits table.
+ * The headline numbers with imported days added. Without history these are the
+ * native definitions: bounce and duration over sessions built from page views,
+ * pages per session over the visits table.
  */
-export function totalsOf(views: PageView[], visits: Visit[], imported: ImportedSummary | null): Totals {
-  const sessions = buildSessions(views);
-  let sessionCount = sessions.length;
-  let bounces = sessions.filter((s) => s.length === 1).length;
-  let seconds = sessions.reduce((sum, s) => sum + secondsOf(s), 0);
-  let visitCount = visits.length;
-  let pageViews = views.length;
+export function totalsOf(native: Pick<Overview, "pageViews" | "visits" | "sessions" | "bounces" | "seconds">, imported: ImportedSummary | null): Totals {
+  let { sessions: sessionCount, bounces, seconds, visits: visitCount, pageViews } = native;
   for (const day of imported?.daily ?? []) {
     sessionCount += day.visits;
     bounces += day.bounces;

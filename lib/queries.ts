@@ -3,14 +3,17 @@
 
 import { allRows } from "@/lib/all-rows";
 import { supabase } from "@/lib/supabase";
-import { timeframeStart, timeframeUntil } from "@/lib/timeframe";
+import { isHourly, timeframeStart, timeframeUntil } from "@/lib/timeframe";
 import type { CountryRow, HeatRow } from "@/lib/audience";
 import type { ImportedSummary } from "@/lib/imported";
 import type { Marker } from "@/lib/markers";
+import type { Filter } from "@/lib/filters";
+import type { Overview, OverviewList } from "@/lib/overview";
 import type { BrowserEvent } from "@/lib/browser-events";
-import type { CustomEvent, Engagement, JsError, LinkEvent, PageView, Visit, WebVital, Website } from "@/types";
+import type { CustomEvent, Engagement, JsError, LinkEvent, PageView, Tally, Visit, WebVital, Website } from "@/types";
 
-export interface SiteData {
+/** The period's raw rows, for the tabs that list or regroup them. */
+export interface SiteRows {
   pageViews: PageView[];
   visits: Visit[];
   events: CustomEvent[];
@@ -20,14 +23,51 @@ export interface SiteData {
   linkEvents: LinkEvent[];
   webVitals: WebVital[];
   jsErrors: JsError[];
+}
+
+export interface SiteData {
+  /** The General tab's numbers without filters; null before migration 040, when `rows` load with the period. */
+  overview: Overview | null;
+  /** Page views and visits of the last 24 hours (with `overview`; otherwise counted from `rows`). */
+  recent: { pageViews: number; visits: number } | null;
+  /** Read only when a tab needs them (or without `overview`). */
+  rows: SiteRows | null;
   /** Finished Google Analytics imports in the timeframe (null before migration 023). */
   imported: ImportedSummary | null;
   markers: Marker[];
   asOf: number; // the moment the timeframe was measured back from
 }
 
-/** Page views and visits within the timeframe, plus every custom event, for one domain. */
-export async function getSiteData(domain: string, timeframe: string, asOf = Date.now()): Promise<SiteData> {
+/**
+ * One domain's period: the General tab's numbers, imported history and markers, plus the raw
+ * rows when `withRows`, or always before migration 040 (the numbers are then computed from them).
+ */
+export async function getSiteData(domain: string, timeframe: string, asOf: number, withRows: boolean): Promise<SiteData> {
+  // [start, until), null for an open side.
+  const start = timeframeStart(timeframe, asOf)?.getTime() ?? null;
+  const until = timeframeUntil(timeframe);
+  let markers = supabase.from("markers").select("id, at, label, kind, source, link").eq("domain", domain).order("at");
+  if (start !== null) markers = markers.gte("at", new Date(start).toISOString());
+  if (until !== null) markers = markers.lt("at", new Date(until).toISOString());
+  const [overview, rows, imported, m] = await Promise.all([
+    getOverview(domain, start, until, [], isHourly(timeframe)),
+    withRows ? getSiteRows(domain, timeframe, asOf) : null,
+    getImportedSummary(domain, start, until),
+    markers.returns<Marker[]>(),
+  ]);
+  if (m.error) console.error("Markers query failed:", m.error.message); // before migration 022
+  return {
+    overview,
+    recent: overview ? await countRecent(domain, start, until) : null,
+    rows: rows ?? (overview ? null : await getSiteRows(domain, timeframe, asOf)),
+    imported,
+    markers: m.data ?? [],
+    asOf,
+  };
+}
+
+/** Page views, visits and the other raw rows within the timeframe, plus every custom event, for one domain. */
+export async function getSiteRows(domain: string, timeframe: string, asOf: number): Promise<SiteRows> {
   const since = timeframeStart(timeframe, asOf)?.toISOString();
   // Calendar ranges that end before now (Yesterday, a custom range) also get an upper bound.
   const untilMs = timeframeUntil(timeframe);
@@ -37,7 +77,6 @@ export async function getSiteData(domain: string, timeframe: string, asOf = Date
     const from = since ? q.gte(column, since) : q;
     return until ? from.lt(column, until) : from;
   };
-
   const views = () => {
     const q = supabase.from("page_views").select("*").eq("domain", domain).order("id");
     return bounded(q).returns<PageView[]>();
@@ -66,7 +105,6 @@ export async function getSiteData(domain: string, timeframe: string, asOf = Date
     const q = supabase.from("browser_events").select("*").eq("domain", domain).order("created_at").order("id");
     return bounded(q).returns<BrowserEvent[]>();
   };
-  const markers = bounded(supabase.from("markers").select("id, at, label, kind, source, link").eq("domain", domain).order("at"), "at");
   const events = () =>
     supabase
       .from("events")
@@ -76,7 +114,7 @@ export async function getSiteData(domain: string, timeframe: string, asOf = Date
       .order("id")
       .returns<CustomEvent[]>();
 
-  const [v, s, e, g, l, w, j, imported, m, b] = await Promise.all([
+  const [v, s, e, g, l, w, j, b] = await Promise.all([
     allRows(views),
     allRows(visits),
     allRows(events),
@@ -84,8 +122,6 @@ export async function getSiteData(domain: string, timeframe: string, asOf = Date
     allRows(links),
     allRows(vitals),
     allRows(errors),
-    getImportedSummary(domain, since ? Date.parse(since) : null, untilMs),
-    markers.returns<Marker[]>(),
     allRows(browserEvents),
   ]);
   const error = v.error ?? s.error ?? e.error;
@@ -96,7 +132,6 @@ export async function getSiteData(domain: string, timeframe: string, asOf = Date
   if (l.error) console.error("Link events query failed:", l.error.message);
   if (w.error) console.error("Web vitals query failed:", w.error.message); // before migration 013
   if (j.error) console.error("JavaScript errors query failed:", j.error.message); // before migration 014
-  if (m.error) console.error("Markers query failed:", m.error.message); // before migration 022
   if (b.error) console.error("Browser events query failed:", b.error.message); // before migration 032
 
   return {
@@ -108,9 +143,6 @@ export async function getSiteData(domain: string, timeframe: string, asOf = Date
     linkEvents: l.data ?? [],
     webVitals: w.data ?? [],
     jsErrors: j.data ?? [],
-    imported,
-    markers: m.data ?? [],
-    asOf,
   };
 }
 
@@ -134,9 +166,12 @@ export async function getImportedSummary(domain: string, since: number | null, u
 }
 
 export interface PeriodData {
+  /** Empty when `overview` is given. */
   pageViews: PageView[];
   visits: Visit[];
   imported: ImportedSummary | null;
+  /** The period from site_overview without filters (migration 040); without it the rows are read. */
+  overview?: Overview;
 }
 
 /** Page views and visits in [start, end), for comparing with an earlier period. */
@@ -216,6 +251,25 @@ export async function countPeriodRows(domain: string, start: number, end: number
   const error = v.error ?? s.error;
   if (error) throw new Error(error.message);
   return (v.count ?? 0) + (s.count ?? 0);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Page views and visits from 24 hours ago (or the period's start, if later) to the period's end. */
+async function countRecent(domain: string, start: number | null, until: number | null): Promise<{ pageViews: number; visits: number }> {
+  const from = Math.max(start ?? 0, Date.now() - DAY_MS);
+  if (until !== null && until <= from) return { pageViews: 0, visits: 0 };
+  const bound = <Q extends { gte: (c: string, v: string) => Q; lt: (c: string, v: string) => Q }>(q: Q): Q => {
+    const after = q.gte("created_at", new Date(from).toISOString());
+    return until === null ? after : after.lt("created_at", new Date(until).toISOString());
+  };
+  const [v, s] = await Promise.all([
+    bound(supabase.from("page_views").select("id", { count: "exact", head: true }).eq("domain", domain)),
+    bound(supabase.from("visits").select("session_id", { count: "exact", head: true }).eq("website_id", domain)),
+  ]);
+  const error = v.error ?? s.error;
+  if (error) throw new Error(error.message);
+  return { pageViews: v.count ?? 0, visits: s.count ?? 0 };
 }
 
 /** Page views in the last `minutes` minutes: a rough "people on the site now". */
@@ -312,4 +366,53 @@ export async function getAudienceData(domain: string, timeframe: string, asOf: n
   if (countries.error) throw countries.error;
   if (heat.error) throw heat.error;
   return { countries: (countries.data ?? []) as CountryRow[], heat: (heat.data ?? []) as HeatRow[] };
+}
+
+type Pairs = [string, number][];
+
+interface OverviewJson {
+  pageViews: number;
+  visits: number;
+  sessions: number;
+  bounces: number;
+  seconds: number;
+  buckets: { start: string; pageViews: number; visits: number; bounceRate: number | null; visitDuration: number | null }[];
+  lists: Partial<Record<OverviewList, Pairs>>;
+  pageStats: Record<string, [number | null, number | null]>;
+  links: { outbound: Pairs; download: Pairs };
+}
+
+const LISTS: OverviewList[] = ["page", "country", "city", "os", "device", "browser", "screen", "language", "source", "type"];
+const tallies = (pairs: Pairs | undefined): Tally[] => (pairs ?? []).map(([label, count]) => ({ label, count }));
+
+/**
+ * The overview of [start, end) (null: no bound) from site_overview, with buckets in this
+ * browser's timezone. Null when the database has no site_overview (before migration 040).
+ */
+export async function getOverview(domain: string, start: number | null, end: number | null, filters: Filter[], hourly: boolean): Promise<Overview | null> {
+  const { data, error, status } = await supabase.rpc("site_overview", {
+    p_domain: domain,
+    p_from: start === null ? null : new Date(start).toISOString(),
+    p_to: end === null ? null : new Date(end).toISOString(),
+    p_filters: filters,
+    p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    p_hourly: hourly,
+  });
+  if (error) {
+    if (error.code === "PGRST202" || status === 404) return null;
+    throw new Error(error.message);
+  }
+  const json = data as OverviewJson;
+  return {
+    pageViews: json.pageViews,
+    visits: json.visits,
+    sessions: json.sessions,
+    bounces: json.bounces,
+    seconds: json.seconds,
+    // Local wall-clock starts without an offset, which Date reads as this browser's time.
+    buckets: json.buckets.map((b) => ({ ...b, start: new Date(b.start).getTime() })),
+    lists: Object.fromEntries(LISTS.map((list) => [list, tallies(json.lists[list])])) as Record<OverviewList, Tally[]>,
+    pageStats: new Map(Object.entries(json.pageStats).map(([path, [bounceRate, timeOnPage]]) => [path, { bounceRate, timeOnPage }])),
+    links: { outbound: tallies(json.links.outbound), download: tallies(json.links.download) },
+  };
 }

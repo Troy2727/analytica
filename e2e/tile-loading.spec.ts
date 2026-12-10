@@ -88,6 +88,8 @@ async function scriptDashboard(page: Page, script: Script) {
   await page.route("**/rest/v1/page_views?*", handle("views"));
   await page.route("**/rest/v1/visits?*", handle("visits"));
   await page.route("**/rest/v1/rpc/imported_summary*", (route) => json(route, { daily: [], lists: {} }));
+  // The row path, as before migration 040: the dashboard's numbers come from the rows scripted here.
+  await page.route("**/rest/v1/rpc/site_overview*", (route) => json(route, { code: "PGRST202", message: "scripted: no site_overview" }, 404));
 }
 
 async function open(page: Page, script: Script) {

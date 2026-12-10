@@ -35,33 +35,12 @@ import { Switch } from "@/components/site/switch";
 import MarkersPanel from "@/components/site/markers-panel";
 import TrafficChart, { type ChartComparison, type Series } from "@/components/site/traffic-chart";
 import type { Comparison } from "@/hooks/useComparison";
+import useFilteredOverview from "@/hooks/useFilteredOverview";
 import useUrlFilters from "@/hooks/useUrlFilters";
-import {
-  METRICS,
-  pageSessionStats,
-  sourceLabel,
-  tally,
-  topBrowsers,
-  topCities,
-  topCountries,
-  topDevices,
-  topLinks,
-  topOperatingSystems,
-  topPages,
-  topSources,
-  UNKNOWN,
-} from "@/lib/analytics";
+import { METRICS, sourceLabel, UNKNOWN } from "@/lib/analytics";
 import { flagUrl } from "@/lib/countries";
-import { type ChangeKind, changeOf, hasPreviousData } from "@/lib/compare";
-import {
-  applyFilters,
-  DIMENSION_LABELS,
-  type Dimension,
-  filterValueLabel,
-  inSessionsOf,
-  removeFilter,
-  setFilter,
-} from "@/lib/filters";
+import { type ChangeKind, changeOf } from "@/lib/compare";
+import { DIMENSION_LABELS, type Dimension, filterValueLabel, removeFilter, setFilter } from "@/lib/filters";
 import { capitalize, compactNumber, formatDuration, formatPercent, formatRange } from "@/lib/format";
 import {
   hasImported,
@@ -74,12 +53,13 @@ import {
   totalsOf,
 } from "@/lib/imported";
 import type { Marker, SharedMarker } from "@/lib/markers";
+import { type Overview, overviewFromRows } from "@/lib/overview";
 import { getActiveUsers } from "@/lib/queries";
 import { languageName, screenLabel } from "@/lib/screen-language";
 import { NOT_SET } from "@/lib/sources-report";
 import { type SparkMetric, sparkBuckets, sparkHeights, sparkSummary, sparkValue } from "@/lib/sparkline";
-import { isHourly, timeframeStart, withinTimeframe } from "@/lib/timeframe";
-import type { Engagement, LinkEvent, PageView, Tally, Visit } from "@/types";
+import { isHourly, timeframeStart, timeframeUntil, withinTimeframe } from "@/lib/timeframe";
+import type { Engagement, LinkEvent, LocationTally, PageView, Tally, Visit } from "@/types";
 
 const ACTIVE_USERS_REFRESH_MS = 60_000;
 const HIGHLIGHT_MS = 1_200;
@@ -136,8 +116,14 @@ function LinkLabel({ url }: { url: string }) {
   );
 }
 
-const linkRows = (rows: LinkEvent[], kind: LinkEvent["kind"]): RankedRow[] =>
-  topLinks(rows, kind).map(({ label, count }) => ({ key: label, count, content: <LinkLabel url={label} /> }));
+const linkRows = (links: Tally[]): RankedRow[] => links.map(({ label, count }) => ({ key: label, count, content: <LinkLabel url={label} /> }));
+
+/** City tallies ("city|region|country" labels) with their parts for display. */
+const places = (cities: Tally[]): LocationTally[] =>
+  cities.map(({ label, count }) => {
+    const [city, region, country] = label.split("|");
+    return { label: city, count, city, region, country };
+  });
 
 function NoLinks({ what }: { what: string }) {
   return (
@@ -169,6 +155,7 @@ const nativeFrom = (summary: ImportedSummary) => {
  */
 export default function GeneralTab({
   domain,
+  overview,
   pageViews: allPageViews,
   visits: allVisits,
   engagement: allEngagement,
@@ -186,6 +173,8 @@ export default function GeneralTab({
   onOpenPages,
 }: {
   domain: string;
+  /** The period's numbers without filters, from the database (owner view); without it they are computed from the rows. */
+  overview?: Overview | null;
   pageViews: PageView[];
   visits: Visit[];
   engagement: Engagement[];
@@ -213,16 +202,26 @@ export default function GeneralTab({
   onOpenPages?: () => void;
 }) {
   const [filters, setFilters] = useUrlFilters();
-  // Filters narrow every number, chart and card to the matching sessions, in both periods.
-  const { pageViews, visits } = useMemo(() => applyFilters(allPageViews, allVisits, filters), [allPageViews, allVisits, filters]);
-  const engagement = filters.length ? inSessionsOf(allEngagement, pageViews) : allEngagement;
-  const linkEvents = allLinkEvents && filters.length ? inSessionsOf(allLinkEvents, pageViews) : allLinkEvents;
-  const unfilteredPrevious = comparison?.previous ?? null;
-  const previous = useMemo(
-    () => (unfilteredPrevious ? applyFilters(unfilteredPrevious.pageViews, unfilteredPrevious.visits, filters) : null),
-    [unfilteredPrevious, filters]
-  );
+  const hourly = isHourly(timeframe);
   const windows = comparison?.windows;
+  // Filters narrow every number, chart and card to the matching sessions, in both periods:
+  // the database reads them again (owner view), or they are applied to the rows.
+  const period = useMemo(() => ({ start: timeframeStart(timeframe, asOf)?.getTime() ?? null, end: timeframeUntil(timeframe) }), [timeframe, asOf]);
+  const previousPeriod = useMemo(() => (windows ? { start: windows.previousStart, end: windows.previousEnd } : null), [windows]);
+  const filtered = useFilteredOverview(domain, overview ? filters : null, period, previousPeriod, hourly);
+  const fromRows = useMemo(
+    () => (overview ? null : overviewFromRows({ pageViews: allPageViews, visits: allVisits, engagement: allEngagement, linkEvents: allLinkEvents }, filters, hourly)),
+    [overview, allPageViews, allVisits, allEngagement, allLinkEvents, filters, hourly]
+  );
+  // While filtered numbers load, the unfiltered ones stay under the placeholders.
+  const shown: Overview = fromRows ?? filtered.current ?? overview!;
+  const busy = loading || filtered.loading || filtered.error;
+  const unfilteredPrevious = comparison?.previous ?? null;
+  const previous = useMemo(() => {
+    if (!unfilteredPrevious) return null;
+    if (!unfilteredPrevious.overview) return overviewFromRows(unfilteredPrevious, filters, hourly);
+    return filters.length ? filtered.previous : unfilteredPrevious.overview;
+  }, [unfilteredPrevious, filters, filtered.previous, hourly]);
   // Imported history is daily totals: it can't be split by a filter, so a filter leaves it out.
   const importedPref = `analytica:imported:${domain}`;
   const [includeImported, setIncludeImported] = useState(() => typeof window === "undefined" || localStorage.getItem(importedPref) !== "off");
@@ -236,13 +235,13 @@ export default function GeneralTab({
   const chartComparison: ChartComparison | null = useMemo(
     () =>
       previous && windows && comparison?.enabled
-        ? { previous: { ...previous, imported: previousImported }, windowMs: windows.windowMs, asOf: windows.currentEnd }
+        ? { previous: { buckets: previous.buckets, imported: previousImported }, windowMs: windows.windowMs }
         : null,
     [previous, previousImported, windows, comparison?.enabled]
   );
   const trend = useMemo(
-    () => sparkBuckets({ pageViews, visits, timeframe, asOf, imported: currentImported?.daily }),
-    [pageViews, visits, timeframe, asOf, currentImported]
+    () => sparkBuckets({ buckets: shown.buckets, timeframe, asOf, imported: currentImported?.daily }),
+    [shown, timeframe, asOf, currentImported]
   );
   const [activeUsers, setActiveUsers] = useState(0);
   const [countriesOnly, setCountriesOnly] = useState(false);
@@ -273,7 +272,10 @@ export default function GeneralTab({
     return () => clearInterval(timer);
   }, [domain, fixedActiveUsers]);
 
-  if (!loading && withinTimeframe(allPageViews, timeframe).length === 0 && withinTimeframe(allVisits, timeframe).length === 0 && !hasImported(imported)) {
+  const empty = overview
+    ? !overview.pageViews && !overview.visits
+    : withinTimeframe(allPageViews, timeframe).length === 0 && withinTimeframe(allVisits, timeframe).length === 0;
+  if (!loading && empty && !hasImported(imported)) {
     return (
       <>
         {comparison && <CompareToggle comparison={comparison} />}
@@ -286,12 +288,12 @@ export default function GeneralTab({
     );
   }
 
-  const current = totalsOf(pageViews, visits, currentImported);
+  const current = totalsOf(shown, currentImported);
   const before =
-    previous && hasPreviousData({ ...previous, imported: previousImported }) ? totalsOf(previous.pageViews, previous.visits, previousImported) : null;
+    previous && (previous.pageViews || previous.visits || previousImported?.daily.length) ? totalsOf(previous, previousImported) : null;
   const lists = currentImported?.lists ?? {};
-  const perPage = pageSessionStats(pageViews, engagement);
-  const pageRows: RankedRow[] = mergeTally(topPages(pageViews), lists.page).map(({ label, count }) => ({
+  const perPage = shown.pageStats;
+  const pageRows: RankedRow[] = mergeTally(shown.lists.page, lists.page).map(({ label, count }) => ({
     key: label,
     count,
     content: <span className="block max-w-[80%] truncate">/{label}</span>,
@@ -310,21 +312,20 @@ export default function GeneralTab({
       },
     }));
   // A source filter needs visits linked to page views by session id (shared links leave those out).
-  const sourcesFilterable = allVisits.some((visit) => visit.client_session_id);
+  const sourcesFilterable = Boolean(overview) || allVisits.some((visit) => visit.client_session_id);
   const selectable = (key: Series) => ({ selected: series === key, onSelect: () => setSeries(key) });
 
-  const hourly = isHourly(timeframe);
   /** A comparable tile's change badge, trend bars and (Compare on) previous value. */
   const tileProps = ({ key, changeKind, lowerIsBetter, format }: TileMetric) => {
     const change = before ? changeOf(changeKind, current[key], before[key]) : null;
     const bars = sparkHeights(trend.map((bucket) => sparkValue(bucket, key)), key);
     return {
-      loading,
+      loading: busy,
       change: !comparison
         ? undefined
         : change !== null
           ? <ChangeBadge change={change} kind={changeKind} lowerIsBetter={lowerIsBetter} />
-          : !before && comparison.status === "loading"
+          : !before && (comparison.status === "loading" || filtered.loading)
             ? ("loading" as const)
             : null,
       changeTitle: windows ? `vs. ${formatRange(windows.previousStart, windows.previousEnd)}` : undefined,
@@ -341,14 +342,15 @@ export default function GeneralTab({
     };
   };
 
-  const sourceRows: RankedRow[] = mergeTally(topSources(visits), lists.source, sourceLabel).map(({ label, count }) => ({ key: label, count, content: label }));
+  const sourceRows: RankedRow[] = mergeTally(shown.lists.source, lists.source, sourceLabel).map(({ label, count }) => ({ key: label, count, content: label }));
   // Traffic types need visits recorded with one, or imported history that has them (shared links have neither).
-  const hasTypes = allVisits.some((visit) => visit.traffic_type) || !!lists.type?.length;
+  const recordsTypes = overview ? overview.lists.type.some((t) => t.label !== NOT_SET) : allVisits.some((visit) => visit.traffic_type);
+  const hasTypes = recordsTypes || !!lists.type?.length;
   const byType = sourcesBy === "type" && hasTypes;
-  const typeRows: RankedRow[] = mergeTally(tally(visits, (v) => v.traffic_type || NOT_SET), lists.type).map(({ label, count }) => ({ key: label, count, content: label }));
+  const typeRows: RankedRow[] = mergeTally(shown.lists.type, lists.type).map(({ label, count }) => ({ key: label, count, content: label }));
 
   const locationRows: RankedRow[] = countriesOnly
-    ? mergeTally(topCountries(pageViews), lists.country).map(({ label, count }) => ({
+    ? mergeTally(shown.lists.country, lists.country).map(({ label, count }) => ({
         key: label,
         count,
         content: (
@@ -358,7 +360,7 @@ export default function GeneralTab({
           </span>
         ),
       }))
-    : mergeCities(topCities(pageViews), lists.city).map((place) => ({
+    : mergeCities(places(shown.lists.city), lists.city).map((place) => ({
         key: `${place.city}|${place.region}|${place.country}`,
         count: place.count,
         content: (
@@ -376,12 +378,22 @@ export default function GeneralTab({
 
   return (
     <>
-      {comparison && <CompareToggle comparison={comparison} loading={loading} />}
+      {comparison && <CompareToggle comparison={comparison} loading={busy} />}
       <FilterBar
         filters={filters}
         onRemove={(dimension) => setFilters(removeFilter(filters, dimension))}
         onClear={() => setFilters([])}
       />
+      {filtered.error && (
+        <Panel role="alert" className="mb-4">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-red-300">
+            Could not load the numbers for these filters.
+            <Button variant="outline" size="sm" onClick={filtered.onRetry}>
+              Retry
+            </Button>
+          </CardContent>
+        </Panel>
+      )}
 
       {hasImported(imported) && (
         <div
@@ -446,8 +458,7 @@ export default function GeneralTab({
       <div className="my-6 space-y-6">
         <div ref={chartRef}>
           <TrafficChart
-            pageViews={pageViews}
-            visits={visits}
+            buckets={shown.buckets}
             timeframe={timeframe}
             series={series}
             onSeriesChange={setSeries}
@@ -456,7 +467,7 @@ export default function GeneralTab({
             markers={markers}
             highlightAt={highlightAt}
             domain={domain}
-            loading={loading}
+            loading={busy}
           />
         </div>
         <MarkersPanel domain={domain} markers={markers} onChange={onMarkersChange} onPick={pickMarker} loading={loading} />
@@ -466,7 +477,7 @@ export default function GeneralTab({
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <RankedList
-          loading={loading}
+          loading={busy}
           title="Top Pages"
           icon={BarChart2}
           rows={filterable("page", pageRows)}
@@ -479,7 +490,7 @@ export default function GeneralTab({
           }
         />
         <RankedList
-          loading={loading}
+          loading={busy}
           title="Top Visit Sources"
           icon={ArrowBigUpDash}
           rows={byType ? (sourcesFilterable ? filterable("type", typeRows) : typeRows) : sourcesFilterable ? filterable("source", sourceRows) : sourceRows}
@@ -501,7 +512,7 @@ export default function GeneralTab({
           }
         />
         <RankedList
-          loading={loading}
+          loading={busy}
           title="Visitor Locations"
           icon={MapPin}
           rows={filterable(countriesOnly ? "country" : "city", locationRows)}
@@ -511,43 +522,43 @@ export default function GeneralTab({
             </Button>
           }
         />
-        <RankedList loading={loading} title="Operating Systems" icon={Monitor} rows={filterable("os", withIcon(mergeTally(topOperatingSystems(pageViews), lists.os), osIcon))} />
-        <RankedList loading={loading} title="Device Types" icon={Smartphone} donut rows={filterable("device", withIcon(mergeTally(topDevices(pageViews), lists.device), deviceIcon, capitalize))} />
-        <RankedList loading={loading} title="Browsers" icon={Globe} donut rows={filterable("browser", withIcon(mergeTally(topBrowsers(pageViews), lists.browser), browserIcon))} />
+        <RankedList loading={busy} title="Operating Systems" icon={Monitor} rows={filterable("os", withIcon(mergeTally(shown.lists.os, lists.os), osIcon))} />
+        <RankedList loading={busy} title="Device Types" icon={Smartphone} donut rows={filterable("device", withIcon(mergeTally(shown.lists.device, lists.device), deviceIcon, capitalize))} />
+        <RankedList loading={busy} title="Browsers" icon={Globe} donut rows={filterable("browser", withIcon(mergeTally(shown.lists.browser, lists.browser), browserIcon))} />
         <RankedList
-          loading={loading}
+          loading={busy}
           title="Screen Sizes"
           icon={MonitorSmartphone}
-          rows={filterable("screen", tally(pageViews, (v) => v.screen_size || UNKNOWN).map(({ label, count }) => ({ key: label, count, content: screenLabel(label) })))}
+          rows={filterable("screen", shown.lists.screen.map(({ label, count }) => ({ key: label, count, content: screenLabel(label) })))}
         />
         <RankedList
-          loading={loading}
+          loading={busy}
           title="Languages"
           icon={Languages}
           rows={filterable(
             "language",
-            tally(pageViews, (v) => v.language || UNKNOWN).map(({ label, count }) => ({
+            shown.lists.language.map(({ label, count }) => ({
               key: label,
               count,
               content: <span title={label === UNKNOWN ? undefined : label}>{languageName(label)}</span>,
             }))
           )}
         />
-        {linkEvents && (
+        {allLinkEvents && (
           <>
             <RankedList
-              loading={loading}
+              loading={busy}
               title="Top Outbound Links"
               icon={ExternalLink}
-              rows={linkRows(linkEvents, "outbound")}
+              rows={linkRows(shown.links.outbound)}
               header={{ label: "URL", count: "Clicks" }}
               empty={<NoLinks what="outbound link clicks" />}
             />
             <RankedList
-              loading={loading}
+              loading={busy}
               title="Top File Downloads"
               icon={Download}
-              rows={linkRows(linkEvents, "download")}
+              rows={linkRows(shown.links.download)}
               header={{ label: "URL", count: "Downloads" }}
               empty={<NoLinks what="file downloads" />}
             />

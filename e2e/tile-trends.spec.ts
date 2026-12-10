@@ -3,7 +3,7 @@ import { type Bucket, buildBuckets } from "@/lib/buckets";
 import { AUTO_PREVIOUS_MAX_ROWS, autoLoadsPrevious, hasPreviousData } from "@/lib/compare";
 import { addImportedDays, type ImportedDay } from "@/lib/imported";
 import { MAX_BARS, mergeRuns, MIN_PCT, sparkBuckets, sparkHeights, sparkSummary, sparkValue, TALLEST_PCT } from "@/lib/sparkline";
-import { withinTimeframe } from "@/lib/timeframe";
+import { isHourly, withinTimeframe } from "@/lib/timeframe";
 import type { PageView, Visit } from "@/types";
 
 // Pure functions only. Run also with TZ=America/New_York for the daylight-saving case.
@@ -19,6 +19,9 @@ const pv = (iso: string, session: string | null = null): PageView => ({
 });
 const visit = (iso: string, id = iso): Visit => ({ session_id: id, event: "session_start", created_at: iso, source: null });
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m, d, h).toISOString();
+/** The tile bars over rows: their buckets, as the General tab's overview gives them. */
+const spark = ({ pageViews, visits, ...rest }: { pageViews: PageView[]; visits: Visit[]; timeframe: string; asOf: number; imported?: ImportedDay[] }) =>
+  sparkBuckets({ buckets: buildBuckets(pageViews, visits, isHourly(rest.timeframe)), ...rest });
 const bucket = (start: number, values: Partial<Bucket> = {}): Bucket => ({
   start,
   pageViews: 0,
@@ -30,7 +33,7 @@ const bucket = (start: number, values: Partial<Bucket> = {}): Bucket => ({
 
 test("empty days are filled in: counts 0, rates null", () => {
   const asOf = new Date(2026, 10, 20, 15).getTime();
-  const buckets = sparkBuckets({
+  const buckets = spark({
     pageViews: [pv(at(2026, 10, 14), "a"), pv(at(2026, 10, 18), "b")],
     visits: [visit(at(2026, 10, 14)), visit(at(2026, 10, 18))],
     timeframe: "last 7 days",
@@ -44,8 +47,8 @@ test("empty days are filled in: counts 0, rates null", () => {
 
 test("a day is 25 hourly buckets; the last hour is too few points to draw", () => {
   const asOf = new Date(2026, 10, 20, 15, 30).getTime();
-  expect(sparkBuckets({ pageViews: [], visits: [], timeframe: "last 1 day", asOf })).toHaveLength(25);
-  const hour = sparkBuckets({ pageViews: [pv(new Date(asOf - 10 * 60_000).toISOString())], visits: [], timeframe: "last 1 hour", asOf });
+  expect(spark({ pageViews: [], visits: [], timeframe: "last 1 day", asOf })).toHaveLength(25);
+  const hour = spark({ pageViews: [pv(new Date(asOf - 10 * 60_000).toISOString())], visits: [], timeframe: "last 1 hour", asOf });
   expect(hour).toHaveLength(2);
   expect(sparkHeights(hour.map((b) => sparkValue(b, "pageViews")), "pageViews")).toEqual([]);
 });
@@ -53,7 +56,7 @@ test("a day is 25 hourly buckets; the last hour is too few points to draw", () =
 test("daily steps follow calendar days across a daylight-saving change", () => {
   // US clocks sprang forward on Mar 8, 2026 (a 23-hour day in New York).
   const asOf = new Date(2026, 2, 11, 12).getTime();
-  const days = sparkBuckets({ pageViews: [], visits: [], timeframe: "last 7 days", asOf }).map((b) => new Date(b.start));
+  const days = spark({ pageViews: [], visits: [], timeframe: "last 7 days", asOf }).map((b) => new Date(b.start));
   expect(days.map((d) => d.getDate())).toEqual([4, 5, 6, 7, 8, 9, 10, 11]);
   expect(days.every((d) => d.getHours() === 0 && d.getMinutes() === 0)).toBe(true);
 });
@@ -63,7 +66,7 @@ test("bar values match the chart's buckets; imported days count only in day mode
   const views = [pv(at(2026, 10, 15, 9), "a"), pv(new Date(2026, 10, 15, 9, 30).toISOString(), "a"), pv(at(2026, 10, 16, 10), "b")];
   const visits = [visit(at(2026, 10, 15, 9)), visit(at(2026, 10, 16, 10))];
   const chart = buildBuckets(withinTimeframe(views, "last 7 days", asOf), withinTimeframe(visits, "last 7 days", asOf), false);
-  const bars = sparkBuckets({ pageViews: views, visits, timeframe: "last 7 days", asOf });
+  const bars = spark({ pageViews: views, visits, timeframe: "last 7 days", asOf });
   for (const b of chart) {
     const bar = bars.find((x) => x.start === b.start)!;
     for (const metric of ["visits", "pageViews", "bounceRate", "visitDuration"] as const) {
@@ -72,17 +75,17 @@ test("bar values match the chart's buckets; imported days count only in day mode
   }
 
   const imported: ImportedDay[] = [{ day: "2026-11-17", visitors: 3, visits: 4, page_views: 9, bounces: 2, duration_s: 80 }];
-  const withImport = sparkBuckets({ pageViews: views, visits, timeframe: "last 7 days", asOf, imported });
+  const withImport = spark({ pageViews: views, visits, timeframe: "last 7 days", asOf, imported });
   const nov17 = withImport.find((b) => new Date(b.start).getDate() === 17)!;
   expect(nov17).toEqual(addImportedDays([], imported)[0]);
-  const hourly = sparkBuckets({ pageViews: [], visits: [], timeframe: "last 1 day", asOf, imported });
+  const hourly = spark({ pageViews: [], visits: [], timeframe: "last 1 day", asOf, imported });
   expect(hourly.every((b) => b.visits === 0)).toBe(true);
 });
 
 test("long ranges merge into runs of whole buckets", () => {
   const asOf = new Date(2026, 10, 20, 15).getTime();
-  expect(sparkBuckets({ pageViews: [], visits: [], timeframe: "last 90 days", asOf })).toHaveLength(23); // 91 days in runs of 4
-  expect(sparkBuckets({ pageViews: [], visits: [], timeframe: "last 365 days", asOf })).toHaveLength(29); // 366 days in runs of 13
+  expect(spark({ pageViews: [], visits: [], timeframe: "last 90 days", asOf })).toHaveLength(23); // 91 days in runs of 4
+  expect(spark({ pageViews: [], visits: [], timeframe: "last 365 days", asOf })).toHaveLength(29); // 366 days in runs of 13
 
   const days = Array.from({ length: 91 }, (_, i) =>
     bucket(i, { visits: i % 3, pageViews: 2 * (i % 3) + 1, bounceRate: i % 3 ? 50 + (i % 2) * 10 : null })
@@ -137,6 +140,8 @@ test("whether a previous period has data", () => {
   expect(hasPreviousData({ pageViews: [], visits: [], imported: null })).toBe(false);
   expect(hasPreviousData({ pageViews: [], visits: [], imported: { daily: [{}] } })).toBe(true);
   expect(hasPreviousData({ pageViews: [{}], visits: [] })).toBe(true);
+  expect(hasPreviousData({ pageViews: [], visits: [], overview: { pageViews: 0, visits: 0 } })).toBe(false);
+  expect(hasPreviousData({ pageViews: [], visits: [], overview: { pageViews: 0, visits: 3 } })).toBe(true);
 });
 
 test("large previous periods load only with Compare on", () => {
