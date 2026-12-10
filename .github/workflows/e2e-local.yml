@@ -1,0 +1,80 @@
+name: E2E (local database)
+
+# Runs the Playwright tests against a fresh local Supabase (every migration
+# plus the demo account) and a local build of the app, so tests never write
+# to the production database.
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  e2e-local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20.x
+        cache: 'npm'
+
+    - name: Install dependencies
+      run: npm ci --legacy-peer-deps
+
+    - uses: supabase/setup-cli@v1
+      with:
+        version: latest
+
+    - name: Start Supabase (applies every migration)
+      run: supabase start -x studio,imgproxy,storage-api,edge-runtime,logflare,vector,supavisor,realtime
+
+    - name: Read the local keys
+      run: |
+        supabase status -o json > /tmp/sb.json
+        {
+          echo "API_URL=$(jq -r '.API_URL' /tmp/sb.json)"
+          echo "DB_URL=$(jq -r '.DB_URL' /tmp/sb.json)"
+          echo "ANON_KEY=$(jq -r '.ANON_KEY // .PUBLISHABLE_KEY' /tmp/sb.json)"
+          echo "SERVICE_ROLE_KEY=$(jq -r '.SERVICE_ROLE_KEY // .SECRET_KEY' /tmp/sb.json)"
+        } >> "$GITHUB_ENV"
+
+    - name: Seed the demo account
+      run: bash .github/scripts/e2e-local-seed.sh
+
+    - name: Build the app against the local database
+      run: npm run build
+      env:
+        NEXT_PUBLIC_SUPABASE_URL: ${{ env.API_URL }}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+        SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+
+    - name: Start the app
+      run: |
+        npm start -- -p 3000 > /tmp/next.log 2>&1 &
+        for i in $(seq 1 60); do curl -fs http://localhost:3000 > /dev/null && exit 0; sleep 2; done
+        cat /tmp/next.log; exit 1
+      env:
+        NEXT_PUBLIC_SUPABASE_URL: ${{ env.API_URL }}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+        SUPABASE_SERVICE_ROLE_KEY: ${{ env.SERVICE_ROLE_KEY }}
+        APP_URL: http://localhost:3000
+
+    - name: Install Playwright browser
+      run: npx playwright install --with-deps chromium
+
+    - name: Run E2E tests
+      run: npm test
+      env:
+        BASE_URL: http://localhost:3000
+
+    - name: Upload traces and server log on failure
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: playwright-traces-local
+        path: |
+          test-results/
+          /tmp/next.log
+        retention-days: 7
