@@ -97,9 +97,13 @@ change its password, Discord ID or demo website.
     </td>
   </tr>
   <tr>
-    <td colspan="2" valign="top">
+    <td width="50%" valign="top">
       <img src="docs/icons/eye-off.svg" width="20" height="20" alt="" /> <b>Excluded traffic</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
       Bots are never counted. List IP addresses or ranges to leave out (your office, say), or open the site once with <code>?analytica=ignore</code> to stop counting your own browser (<code>?analytica=track</code> undoes it). On the Settings tab.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/icons/message-circle.svg" width="20" height="20" alt="" /> <b>Discuss</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
+      Threads about a site, or about a moment on its chart (start one from a marker's <b>Discuss</b>), with Home, Recent and Unread filters. Mention <b>@Analytica</b> and the built-in agent answers with a live card: page views against the day before, the top source, JavaScript errors and uptime. On the Discuss tab, for the site's owner.
     </td>
   </tr>
   <tr>
