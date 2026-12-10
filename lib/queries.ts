@@ -12,6 +12,7 @@ import type { Overview, OverviewList } from "@/lib/overview";
 import type { BrowserEvent } from "@/lib/browser-events";
 import type { CountedBucket } from "@/lib/report-series";
 import type { SourceDimension, SourceSums } from "@/lib/sources-report";
+import type { PageShow, PageSums } from "@/lib/pages-report";
 import type { CustomEvent, Engagement, JsError, LinkEvent, PageView, Tally, Visit, WebVital, Website } from "@/types";
 
 /** The period's raw rows, for the tabs that list or regroup them. */
@@ -450,6 +451,45 @@ export async function getSourcesReport(
   }
   const json = data as { rows: SourceSums[]; keys: string[]; buckets: CountedBucket[]; first: number | null };
   return { sums: json.rows, keys: json.keys, buckets: json.buckets, first: json.first };
+}
+
+/** What pages_report (migration 042) returns. */
+export interface PagesData {
+  all: PageSums[];
+  total: Omit<PageSums, "key">;
+  entry: SourceSums[];
+  /** Page views without a visit, which count in All pages only. */
+  unlinked: number;
+  keys: string[];
+  buckets: CountedBucket[];
+  first: number | null;
+}
+
+/** The Pages tab's counts and chart for `show`, computed in the database; null before migration 042. */
+export async function getPagesReport(
+  domain: string,
+  start: number | null,
+  end: number | null,
+  show: PageShow,
+  goals: string[],
+  hourly: boolean,
+  keys: string[] | null
+): Promise<PagesData | null> {
+  const { data, error, status } = await supabase.rpc("pages_report", {
+    p_domain: domain,
+    p_from: start === null ? null : new Date(start).toISOString(),
+    p_to: end === null ? null : new Date(end).toISOString(),
+    p_show: show,
+    p_goals: goals,
+    p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    p_hourly: hourly,
+    p_keys: keys,
+  });
+  if (error) {
+    if (error.code === "PGRST202" || status === 404) return null;
+    throw new Error(error.message);
+  }
+  return data as PagesData;
 }
 
 export async function getOverview(domain: string, start: number | null, end: number | null, filters: Filter[], hourly: boolean): Promise<Overview | null> {

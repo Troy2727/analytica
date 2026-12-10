@@ -1,11 +1,12 @@
 "use client";
 
 import { BarChart2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Panel } from "@/components/site/panel";
 import PathsView from "@/components/site/paths-view";
 import ReportChart from "@/components/site/report-chart";
 import ReportTable, { type Column } from "@/components/site/report-table";
+import { TabLoading } from "@/components/site/skeleton";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
@@ -14,29 +15,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { BrowserEvent } from "@/lib/browser-events";
+import { usePagesReport } from "@/hooks/usePagesReport";
 import { parseFilters, setFilter, withFilters } from "@/lib/filters";
 import { compactNumber, formatDuration, formatRate } from "@/lib/format";
 import { listDefinitions } from "@/lib/goal-definitions";
 import {
-  allPagesReport,
-  entriesAndExits,
   type EntryRow,
-  entryPagesReport,
-  exitPagesReport,
   PAGE_SHOWS,
   type PageRow,
   type PageShow,
-  pageKey,
-  unlinkedViews,
 } from "@/lib/pages-report";
-import { countSeries } from "@/lib/report-series";
 import { isHourly } from "@/lib/timeframe";
-import type { Engagement, PageView } from "@/types";
 
 const glass =
   "border-navy-800 bg-navy-900/20 text-neutral-100 backdrop-blur-sm hover:bg-navy-900/80";
-const DEFAULT_PLOTTED = 5;
 
 const count = (v: number | null) => (v === null ? "—" : compactNumber(v));
 const perVisit = (v: number | null) =>
@@ -93,9 +85,7 @@ const KEY_LABELS: Record<PageShow, string> = {
 };
 
 interface Props {
-  pageViews: PageView[];
-  engagement: Engagement[];
-  browserEvents: BrowserEvent[];
+  domain: string;
   timeframe: string;
   asOf: number;
   websiteId?: string | null;
@@ -105,9 +95,7 @@ interface Props {
 
 /** Every page, the pages visits start on and end on, and the paths between pages. */
 export default function PagesTab({
-  pageViews,
-  engagement,
-  browserEvents,
+  domain,
   timeframe,
   asOf,
   websiteId,
@@ -117,7 +105,8 @@ export default function PagesTab({
   const show: PageShow = view === "paths" ? "all" : view;
   const [chosen, setChosen] = useState<string[] | null>(null); // null: the top rows
   const [highlight, setHighlight] = useState<string | null>(null);
-  const [goalPatterns, setGoalPatterns] = useState<string[]>([]);
+  // null until the site's goals have loaded, so the report is asked for once.
+  const [goalPatterns, setGoalPatterns] = useState<string[] | null>(websiteId ? null : []);
 
   useEffect(() => {
     if (!websiteId) return;
@@ -130,28 +119,15 @@ export default function PagesTab({
     };
   }, [websiteId]);
 
-  const all = useMemo(
-    () => allPagesReport(pageViews, engagement),
-    [pageViews, engagement],
-  );
-  const entry = useMemo(
-    () => entryPagesReport(pageViews, engagement, browserEvents, goalPatterns),
-    [pageViews, engagement, browserEvents, goalPatterns],
-  );
-  const exit = useMemo(() => exitPagesReport(pageViews), [pageViews]);
-  const split = useMemo(() => entriesAndExits(pageViews), [pageViews]);
-  const unlinked = unlinkedViews(pageViews);
-
-  const keys = (
-    show === "all" ? all.rows : show === "entry" ? entry.rows : exit.rows
-  ).map((r) => r.key);
-  const plotted = chosen ?? keys.slice(0, DEFAULT_PLOTTED);
-  const charted =
-    show === "all" ? pageViews : show === "entry" ? split.entries : split.exits;
-  const points = useMemo(
-    () => countSeries(charted, pageKey, plotted, timeframe, asOf),
-    [charted, plotted, timeframe, asOf],
-  );
+  const { tables, plotted, points, pageViews, error, retry } = usePagesReport({
+    domain,
+    timeframe,
+    asOf,
+    show,
+    paths: view === "paths",
+    goalPatterns,
+    chosen,
+  });
   const keyLabel = KEY_LABELS[show];
 
   const filterBy = onShowGeneral
@@ -180,7 +156,22 @@ export default function PagesTab({
     noun: "pages",
   };
 
-  if (pageViews.length === 0) {
+  if (error) {
+    return (
+      <Panel>
+        <CardContent role="alert" className="p-12 text-center">
+          <p className="text-lg font-semibold text-neutral-100">Pages didn&apos;t load</p>
+          <button type="button" onClick={retry} className="mt-4 rounded-md border border-navy-700 px-4 py-2 text-sm text-neutral-100 hover:bg-navy-800">
+            Retry
+          </button>
+        </CardContent>
+      </Panel>
+    );
+  }
+  if (!tables) return <TabLoading />;
+  const { all, entry, exit, unlinked } = tables;
+
+  if (all.total.views === 0) {
     return (
       <Panel>
         <CardContent className="p-12 text-center">
@@ -239,7 +230,7 @@ export default function PagesTab({
       </CardHeader>
       {view === "paths" ? (
         <CardContent>
-          <PathsView pageViews={pageViews} glass={glass} />
+          {pageViews ? <PathsView pageViews={pageViews} glass={glass} /> : <TabLoading />}
         </CardContent>
       ) : (
         <CardContent className="space-y-6">
@@ -264,7 +255,7 @@ export default function PagesTab({
               rows={entry.rows}
               total={entry.total}
               columns={
-                goalPatterns.length
+                goalPatterns?.length
                   ? [...ENTRY_COLUMNS, ...GOAL_COLUMNS]
                   : ENTRY_COLUMNS
               }
