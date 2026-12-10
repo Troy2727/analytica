@@ -285,8 +285,9 @@ function SankeyChart({
 
     const resolvedNodes: ResolvedNode[] = nodes.map((node, index) => {
       const share = total > 0 ? values[index]! / total : 0
+      // A share that rounds to 0% but isn't zero reads "<1%".
       const shareLabel = showShares
-        ? ` · ${formatNumber(share, { format: "percent", maximumFractionDigits: 0 })}`
+        ? ` · ${share > 0 && share < 0.005 ? "<1%" : formatNumber(share, { format: "percent", maximumFractionDigits: 0 })}`
         : ""
       const side: ResolvedNode["side"] =
         labelPosition === "outside"
