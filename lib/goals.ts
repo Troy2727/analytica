@@ -103,8 +103,15 @@ export function goalStats(sessions: SessionPaths, pattern: string): GoalStats {
     total += hits;
     if (hits) uniques += 1;
   }
-  return { uniques, total, rate: percent(uniques, sessions.length) };
+  return goalFromCounts(uniques, total, sessions.length);
 }
+
+/** GoalStats from its counts, as goals_report (migration 043) returns them. */
+export const goalFromCounts = (uniques: number, total: number, sessions: number): GoalStats => ({
+  uniques,
+  total,
+  rate: percent(uniques, sessions),
+});
 
 export interface FunnelStep {
   pattern: string;
@@ -136,7 +143,11 @@ export function funnelStats(sessions: SessionPaths, steps: string[]): FunnelStat
     }
     for (let k = 0; k < next; k++) reached[k] += 1;
   }
+  return funnelFromReached(steps, reached, sessions.length);
+}
 
+/** FunnelStats from the sessions that reached each step, as goals_report (migration 043) returns them. */
+export function funnelFromReached(steps: string[], reached: number[], sessions: number): FunnelStats {
   const first = reached[0] ?? 0;
   return {
     steps: steps.map((pattern, k) => {
@@ -150,7 +161,7 @@ export function funnelStats(sessions: SessionPaths, steps: string[]): FunnelStat
         droppedPercent: previous === null ? null : percent(previous - reached[k], previous),
       };
     }),
-    entryShare: percent(first, sessions.length),
+    entryShare: percent(first, sessions),
     overall: percent(reached[reached.length - 1] ?? 0, first),
   };
 }
