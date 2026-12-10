@@ -220,7 +220,6 @@ export default function PathsView({ pageViews, glass }: Props) {
                     nodes={nodes}
                     links={links}
                     colors={COLORS}
-                    showShares={false}
                     valueFormatter={views}
                     className="h-64 cursor-pointer [&_[data-slot=sankey-node]]:cursor-pointer"
                   />
