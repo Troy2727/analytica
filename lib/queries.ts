@@ -25,13 +25,26 @@ export interface SiteRows {
   jsErrors: JsError[];
 }
 
+/** One of the raw-row tables; a tab reads only the ones it uses. */
+export type RowTable = keyof SiteRows;
+export const ALL_ROW_TABLES: readonly RowTable[] = ["pageViews", "visits", "events", "browserEvents", "engagement", "linkEvents", "webVitals", "jsErrors"];
+
+/** `base` with the `tables` of `add` put in. */
+export function mergeRows(base: SiteRows, add: SiteRows, tables: readonly RowTable[]): SiteRows {
+  const merged = { ...base };
+  for (const table of tables) (merged as Record<RowTable, unknown[]>)[table] = add[table];
+  return merged;
+}
+
 export interface SiteData {
   /** The General tab's numbers without filters; null before migration 040, when `rows` load with the period. */
   overview: Overview | null;
   /** Page views and visits of the last 24 hours (with `overview`; otherwise counted from `rows`). */
   recent: { pageViews: number; visits: number } | null;
-  /** Read only when a tab needs them (or without `overview`). */
+  /** Read only when a tab needs them (or without `overview`); tables not in `rowTables` are empty. */
   rows: SiteRows | null;
+  /** The tables `rows` holds. */
+  rowTables: readonly RowTable[];
   /** Finished Google Analytics imports in the timeframe (null before migration 023). */
   imported: ImportedSummary | null;
   markers: Marker[];
@@ -40,9 +53,9 @@ export interface SiteData {
 
 /**
  * One domain's period: the General tab's numbers, imported history and markers, plus the raw
- * rows when `withRows`, or always before migration 040 (the numbers are then computed from them).
+ * rows of `tables`, or of every table before migration 040 (the numbers are then computed from them).
  */
-export async function getSiteData(domain: string, timeframe: string, asOf: number, withRows: boolean): Promise<SiteData> {
+export async function getSiteData(domain: string, timeframe: string, asOf: number, tables: readonly RowTable[]): Promise<SiteData> {
   // [start, until), null for an open side.
   const start = timeframeStart(timeframe, asOf)?.getTime() ?? null;
   const until = timeframeUntil(timeframe);
@@ -51,23 +64,30 @@ export async function getSiteData(domain: string, timeframe: string, asOf: numbe
   if (until !== null) markers = markers.lt("at", new Date(until).toISOString());
   const [overview, rows, imported, m] = await Promise.all([
     getOverview(domain, start, until, [], isHourly(timeframe)),
-    withRows ? getSiteRows(domain, timeframe, asOf) : null,
+    tables.length ? getSiteRows(domain, timeframe, asOf, tables) : null,
     getImportedSummary(domain, start, until),
     markers.returns<Marker[]>(),
   ]);
   if (m.error) console.error("Markers query failed:", m.error.message); // before migration 022
+  // Without the overview the General tab computes from rows, so the tables not read yet load too.
+  const rest = overview ? [] : ALL_ROW_TABLES.filter((table) => !tables.includes(table));
+  const extra = rest.length ? await getSiteRows(domain, timeframe, asOf, rest) : null;
   return {
     overview,
     recent: overview ? await countRecent(domain, start, until) : null,
-    rows: rows ?? (overview ? null : await getSiteRows(domain, timeframe, asOf)),
+    rows: extra ? mergeRows(rows ?? extra, extra, rest) : rows,
+    rowTables: overview ? tables : ALL_ROW_TABLES,
     imported,
     markers: m.data ?? [],
     asOf,
   };
 }
 
-/** Page views, visits and the other raw rows within the timeframe, plus every custom event, for one domain. */
-export async function getSiteRows(domain: string, timeframe: string, asOf: number): Promise<SiteRows> {
+/**
+ * Page views, visits and the other raw rows within the timeframe, plus every custom event, for one domain.
+ * Only `tables` are read; the others come back empty.
+ */
+export async function getSiteRows(domain: string, timeframe: string, asOf: number, tables: readonly RowTable[] = ALL_ROW_TABLES): Promise<SiteRows> {
   const since = timeframeStart(timeframe, asOf)?.toISOString();
   // Calendar ranges that end before now (Yesterday, a custom range) also get an upper bound.
   const untilMs = timeframeUntil(timeframe);
@@ -114,15 +134,18 @@ export async function getSiteRows(domain: string, timeframe: string, asOf: numbe
       .order("id")
       .returns<CustomEvent[]>();
 
+  const skipped = { data: [], error: null };
+  const read = async <T,>(table: RowTable, query: Parameters<typeof allRows<T>>[0]): Promise<{ data: T[]; error: { message: string } | null }> =>
+    tables.includes(table) ? allRows(query) : skipped;
   const [v, s, e, g, l, w, j, b] = await Promise.all([
-    allRows(views),
-    allRows(visits),
-    allRows(events),
-    allRows(engagement),
-    allRows(links),
-    allRows(vitals),
-    allRows(errors),
-    allRows(browserEvents),
+    read("pageViews", views),
+    read("visits", visits),
+    read("events", events),
+    read("engagement", engagement),
+    read("linkEvents", links),
+    read("webVitals", vitals),
+    read("jsErrors", errors),
+    read("browserEvents", browserEvents),
   ]);
   const error = v.error ?? s.error ?? e.error;
   if (error) throw new Error(error.message);

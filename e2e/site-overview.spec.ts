@@ -162,3 +162,32 @@ test("the General tab reads site_overview; raw rows load only for the tabs that 
   await page.getByRole("tab", { name: "Pages", exact: true }).click();
   await rowRead;
 });
+
+test("a tab reads only its own tables", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Same requests on every viewport");
+  const api = await demoApi(page);
+  const probe = await overview(api, new Date(Date.now() - 24 * HOUR), new Date(), [], true);
+  test.skip(probe.status === 404, "this database has no site_overview (migration 040)");
+
+  const tables = new Set<string>();
+  page.on("request", (r) => {
+    const m = r.method() === "GET" && r.url().match(/\/rest\/v1\/(page_views|visits|events|browser_events|page_engagement|link_events|web_vitals|js_errors)\?/);
+    if (m) tables.add(m[1]);
+  });
+  await page.goto(`/site/${DOMAIN}`);
+  await expect(page.getByText("Top Pages")).toBeVisible({ timeout: 30_000 });
+
+  const errorsRead = page.waitForRequest((r) => r.method() === "GET" && r.url().includes("/rest/v1/js_errors?"));
+  await page.getByRole("tab", { name: "Errors", exact: true }).click();
+  await errorsRead;
+  await page.waitForLoadState("networkidle");
+  expect([...tables]).toEqual(["js_errors"]);
+
+  // Sessions then adds the tables it needs, and doesn't read js_errors again.
+  tables.clear();
+  const viewsRead = page.waitForRequest((r) => r.method() === "GET" && r.url().includes("/rest/v1/page_views?"));
+  await page.getByRole("tab", { name: "Sessions", exact: true }).click();
+  await viewsRead;
+  await page.waitForLoadState("networkidle");
+  expect([...tables].sort()).toEqual(["link_events", "page_engagement", "page_views", "visits", "web_vitals"]);
+});
