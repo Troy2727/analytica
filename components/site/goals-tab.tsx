@@ -19,13 +19,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { CardContent, CardHeader } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { buildSessions } from "@/lib/analytics";
+import { TabLoading } from "@/components/site/skeleton";
+import { useGoalsReport } from "@/hooks/useGoalsReport";
 import { formatRate } from "@/lib/format";
 import { deleteDefinition, listDefinitions } from "@/lib/goal-definitions";
-import { funnelStats, goalStats, sessionPaths } from "@/lib/goals";
 import { isMissingTable } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
-import type { Funnel, Goal, PageView } from "@/types";
+import type { Funnel, Goal } from "@/types";
 
 const MAX_GOALS = 25;
 const MAX_FUNNELS = 10;
@@ -40,6 +40,8 @@ type Definitions =
 
 type Editing = { kind: "goal"; item: Goal | null } | { kind: "funnel"; item: Funnel | null } | null;
 type Deleting = { kind: "goal"; item: Goal } | { kind: "funnel"; item: Funnel } | null;
+
+const NO_STEPS: string[] = [];
 
 const funnelKey = (domain: string) => `analytica:goals:funnel:${domain}`;
 
@@ -65,8 +67,20 @@ function EmptyState({ icon: Icon, text, action, onAction }: { icon: typeof Targe
   );
 }
 
-/** Goals tab: goal conversions and funnels over the loaded page views. `readOnly` (teammates) hides adding, editing and deleting. */
-export default function GoalsTab({ websiteId, domain, pageViews, readOnly = false }: { websiteId: string; domain: string; pageViews: PageView[]; readOnly?: boolean }) {
+/** Goals tab: goal conversions and funnels over the period's tracked sessions. `readOnly` (teammates) hides adding, editing and deleting. */
+export default function GoalsTab({
+  websiteId,
+  domain,
+  timeframe,
+  asOf,
+  readOnly = false,
+}: {
+  websiteId: string;
+  domain: string;
+  timeframe: string;
+  asOf: number;
+  readOnly?: boolean;
+}) {
   const [defs, setDefs] = useState<Definitions>({ status: "loading" });
   const [view, setView] = useState<"goals" | "funnels">("goals");
   const [editing, setEditing] = useState<Editing>(null);
@@ -88,18 +102,26 @@ export default function GoalsTab({ websiteId, domain, pageViews, readOnly = fals
     setFunnelId(readStoredFunnel(domain));
   }, [load, domain]);
 
-  const sessions = useMemo(() => sessionPaths(buildSessions(pageViews)), [pageViews]);
-
   const goals = useMemo(() => (defs.status === "ready" ? defs.goals : []), [defs]);
   const funnels = defs.status === "ready" ? defs.funnels : [];
   const funnel = funnels.find((f) => f.id === funnelId) ?? funnels[0] ?? null;
-  const stats = useMemo(() => (funnel ? funnelStats(sessions, funnel.steps) : null), [funnel, sessions]);
+  const goalPatterns = useMemo(() => (defs.status === "ready" ? defs.goals.map((goal) => goal.pattern) : null), [defs]);
+  const { report, error: reportFailed, retry } = useGoalsReport({
+    domain,
+    timeframe,
+    asOf,
+    goalPatterns,
+    funnelSteps: funnel?.steps ?? NO_STEPS,
+  });
+  const stats = report?.funnel ?? null;
   const rankedGoals = useMemo(
     () =>
-      goals
-        .map((goal) => ({ goal, stats: goalStats(sessions, goal.pattern) }))
-        .sort((a, b) => b.stats.uniques - a.stats.uniques || a.goal.name.localeCompare(b.goal.name)),
-    [goals, sessions]
+      report
+        ? goals
+            .map((goal, i) => ({ goal, stats: report.goals[i] }))
+            .sort((a, b) => b.stats.uniques - a.stats.uniques || a.goal.name.localeCompare(b.goal.name))
+        : [],
+    [goals, report]
   );
   // The delete dialog keeps showing its item while it animates closed.
   const [lastDeleting, setLastDeleting] = useState<Deleting>(null);
@@ -192,7 +214,7 @@ export default function GoalsTab({ websiteId, domain, pageViews, readOnly = fals
         )}
       </div>
 
-      {defs.status === "ready" && sessions.length === 0 && (
+      {report?.sessions === 0 && (
         <p className="text-xs text-neutral-500">
           No session data for this range. Goals and funnels count tracked sessions only. Page views recorded before
           session tracking was added are not included.
@@ -227,7 +249,20 @@ export default function GoalsTab({ websiteId, domain, pageViews, readOnly = fals
         </Panel>
       )}
 
-      {defs.status === "ready" && view === "goals" && (
+      {defs.status === "ready" && !report && reportFailed && (
+        <Panel>
+          <CardContent className="flex flex-col items-center gap-4 p-6 text-center text-sm text-neutral-100">
+            <p>Goal numbers couldn&apos;t be loaded.</p>
+            <Button variant="outline" className={glassButton} onClick={retry}>
+              Retry
+            </Button>
+          </CardContent>
+        </Panel>
+      )}
+
+      {defs.status === "ready" && !report && !reportFailed && <TabLoading />}
+
+      {report && view === "goals" && (
         <RankedList
           title="Goal conversions"
           icon={Target}
@@ -244,7 +279,7 @@ export default function GoalsTab({ websiteId, domain, pageViews, readOnly = fals
         />
       )}
 
-      {defs.status === "ready" && view === "funnels" && (
+      {report && view === "funnels" && (
         <Panel>
           {funnel && stats ? (
             <>

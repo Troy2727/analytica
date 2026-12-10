@@ -124,7 +124,7 @@ test("the General tab reads site_overview; raw rows load only for the tabs that 
   expect(rowReads).toEqual([]);
 
   const rowRead = page.waitForRequest((r) => r.method() === "GET" && r.url().includes("/rest/v1/page_views?"));
-  await page.getByRole("tab", { name: "Goals", exact: true }).click();
+  await page.getByRole("tab", { name: "Events", exact: true }).click();
   await rowRead;
 });
 

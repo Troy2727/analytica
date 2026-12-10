@@ -492,6 +492,35 @@ export async function getPagesReport(
   return data as PagesData;
 }
 
+/** What goals_report (migration 043) returns: tracked sessions, each goal's counts in order, and each funnel step's sessions. */
+export interface GoalsData {
+  sessions: number;
+  goals: { uniques: number; total: number }[];
+  funnel: number[];
+}
+
+/** The Goals tab's counts, computed in the database; null before migration 043. Patterns are LIKE patterns (likePattern). */
+export async function getGoalsReport(
+  domain: string,
+  start: number | null,
+  end: number | null,
+  goals: string[],
+  funnel: string[]
+): Promise<GoalsData | null> {
+  const { data, error, status } = await supabase.rpc("goals_report", {
+    p_domain: domain,
+    p_from: start === null ? null : new Date(start).toISOString(),
+    p_to: end === null ? null : new Date(end).toISOString(),
+    p_goals: goals,
+    p_funnel: funnel,
+  });
+  if (error) {
+    if (error.code === "PGRST202" || status === 404) return null;
+    throw new Error(error.message);
+  }
+  return data as GoalsData;
+}
+
 export async function getOverview(domain: string, start: number | null, end: number | null, filters: Filter[], hourly: boolean): Promise<Overview | null> {
   const { data, error, status } = await supabase.rpc("site_overview", {
     p_domain: domain,
