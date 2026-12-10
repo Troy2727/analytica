@@ -69,13 +69,14 @@ export async function getSiteData(domain: string, timeframe: string, asOf: numbe
     markers.returns<Marker[]>(),
   ]);
   if (m.error) console.error("Markers query failed:", m.error.message); // before migration 022
-  // Without the overview the General tab computes from rows, so every table loads.
-  const rowTables = overview ? tables : ALL_ROW_TABLES;
+  // Without the overview the General tab computes from rows, so the tables not read yet load too.
+  const rest = overview ? [] : ALL_ROW_TABLES.filter((table) => !tables.includes(table));
+  const extra = rest.length ? await getSiteRows(domain, timeframe, asOf, rest) : null;
   return {
     overview,
     recent: overview ? await countRecent(domain, start, until) : null,
-    rows: overview ? rows : rows && tables.length === ALL_ROW_TABLES.length ? rows : await getSiteRows(domain, timeframe, asOf),
-    rowTables,
+    rows: extra ? mergeRows(rows ?? extra, extra, rest) : rows,
+    rowTables: overview ? tables : ALL_ROW_TABLES,
     imported,
     markers: m.data ?? [],
     asOf,
