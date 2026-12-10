@@ -10,6 +10,8 @@ import type { Marker } from "@/lib/markers";
 import type { Filter } from "@/lib/filters";
 import type { Overview, OverviewList } from "@/lib/overview";
 import type { BrowserEvent } from "@/lib/browser-events";
+import type { CountedBucket } from "@/lib/report-series";
+import type { SourceDimension, SourceSums } from "@/lib/sources-report";
 import type { CustomEvent, Engagement, JsError, LinkEvent, PageView, Tally, Visit, WebVital, Website } from "@/types";
 
 /** The period's raw rows, for the tabs that list or regroup them. */
@@ -412,6 +414,44 @@ const tallies = (pairs: Pairs | undefined): Tally[] => (pairs ?? []).map(([label
  * The overview of [start, end) (null: no bound) from site_overview, with buckets in this
  * browser's timezone. Null when the database has no site_overview (before migration 040).
  */
+/** What sources_report (migration 041) returns. */
+export interface SourcesData {
+  sums: SourceSums[];
+  /** The keys `buckets` counts per key: `keys` asked for, or the 5 with most visits. */
+  keys: string[];
+  buckets: CountedBucket[];
+  /** The first visit's time, ms (null without visits). */
+  first: number | null;
+}
+
+/** The Sources tab's sums and chart counts, computed in the database; null before migration 041. */
+export async function getSourcesReport(
+  domain: string,
+  start: number | null,
+  end: number | null,
+  dimension: SourceDimension,
+  goals: string[],
+  hourly: boolean,
+  keys: string[] | null
+): Promise<SourcesData | null> {
+  const { data, error, status } = await supabase.rpc("sources_report", {
+    p_domain: domain,
+    p_from: start === null ? null : new Date(start).toISOString(),
+    p_to: end === null ? null : new Date(end).toISOString(),
+    p_dimension: dimension,
+    p_goals: goals,
+    p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    p_hourly: hourly,
+    p_keys: keys,
+  });
+  if (error) {
+    if (error.code === "PGRST202" || status === 404) return null;
+    throw new Error(error.message);
+  }
+  const json = data as { rows: SourceSums[]; keys: string[]; buckets: CountedBucket[]; first: number | null };
+  return { sums: json.rows, keys: json.keys, buckets: json.buckets, first: json.first };
+}
+
 export async function getOverview(domain: string, start: number | null, end: number | null, filters: Filter[], hourly: boolean): Promise<Overview | null> {
   const { data, error, status } = await supabase.rpc("site_overview", {
     p_domain: domain,

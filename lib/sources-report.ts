@@ -91,6 +91,17 @@ export function sessionFacts(
 
 const ratio = (part: number, whole: number) => (whole ? part / whole : null);
 
+/** A group's sums: what sources_report (migration 041) returns per key. */
+export interface SourceSums {
+  key: string;
+  visits: number;
+  engaged: number;
+  goalVisits: number;
+  ms: number;
+  views: number;
+  events: number;
+}
+
 export function summarize(key: string, visits: Pick<Visit, "client_session_id">[], facts: Map<string, SessionFacts>): SourceRow {
   let engaged = 0;
   let goalVisits = 0;
@@ -106,7 +117,11 @@ export function summarize(key: string, visits: Pick<Visit, "client_session_id">[
     if (f.goal) goalVisits += 1;
     if (f.engagedMs >= ENGAGED_MS || f.views >= 2 || f.goal) engaged += 1;
   }
-  const n = visits.length;
+  return fromSums({ key, visits: visits.length, engaged, goalVisits, ms, views, events });
+}
+
+/** A table row from a group's sums. */
+export function fromSums({ key, visits: n, engaged, goalVisits, ms, views, events }: SourceSums): SourceRow {
   const rate = (part: number) => (n ? (part / n) * 100 : null);
   return {
     key,
@@ -136,6 +151,23 @@ export function sourcesReport(
     else groups.set(key, [visit]);
   }
   const rows = [...groups].map(([key, group]) => summarize(key, group, facts));
-  rows.sort((a, b) => b.visits - a.visits || a.key.localeCompare(b.key));
+  rows.sort(byVisits);
   return { rows, total: summarize("Total", visits, facts) };
+}
+
+const byVisits = (a: SourceRow, b: SourceRow) => b.visits - a.visits || a.key.localeCompare(b.key);
+
+/** The same table from the database's sums per key: rows in the same order, and the totals row. */
+export function sourcesFromSums(sums: SourceSums[]): { rows: SourceRow[]; total: SourceRow } {
+  const add = (field: Exclude<keyof SourceSums, "key">) => sums.reduce((sum, s) => sum + s[field], 0);
+  const total = fromSums({
+    key: "Total",
+    visits: add("visits"),
+    engaged: add("engaged"),
+    goalVisits: add("goalVisits"),
+    ms: add("ms"),
+    views: add("views"),
+    events: add("events"),
+  });
+  return { rows: sums.map(fromSums).sort(byVisits), total };
 }
