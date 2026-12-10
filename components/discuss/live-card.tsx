@@ -160,14 +160,14 @@ export function LiveCard({ domain, card }: { domain: string; card: CardWindow })
             Could not load the numbers. Try refresh.
           </p>
         ) : !stats ? (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             {Array.from({ length: 4 }, (_, i) => (
               <Skeleton key={i} className="h-16 rounded-lg" />
             ))}
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
               <Cell
                 label="Page views"
                 value={stats.views.toLocaleString()}
