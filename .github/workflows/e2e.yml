@@ -1,7 +1,9 @@
 name: E2E Tests
 
-# Runs the Playwright smoke tests against production after each successful
-# Vercel production deploy, and on demand.
+# A short read-only check of production after each successful Vercel
+# production deploy, and on demand: public pages and the API's refusals.
+# Everything else runs against a local database (e2e-local.yml), so test
+# runs never write to production.
 on:
   deployment_status:
   workflow_dispatch:
@@ -27,7 +29,7 @@ jobs:
       run: npx playwright install --with-deps chromium
 
     - name: Run E2E tests
-      run: npm test
+      run: npx playwright test e2e/public-pages.spec.ts e2e/api.spec.ts
       env:
         BASE_URL: https://analytica-phi.vercel.app
 

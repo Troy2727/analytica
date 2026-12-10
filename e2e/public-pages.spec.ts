@@ -3,6 +3,8 @@ import { test, expect, type Response } from "@playwright/test";
 test.describe("tracked", () => {
   // Without the config's ignore flag, so the homepage counts this visit.
   test.use({ storageState: { cookies: [], origins: [] } });
+  // The tracking script always reports to the production API, so this only holds there.
+  test.skip(({ baseURL }) => baseURL !== "https://analytica-phi.vercel.app", "production only");
 
   test("homepage renders and its own tracking calls succeed", async ({ page, baseURL }) => {
     const errors: string[] = [];

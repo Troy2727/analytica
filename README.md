@@ -646,8 +646,11 @@ your own deployment if you self-host.
 
 ## <img src="docs/icons/flask-conical.svg" width="24" height="24" alt="" /> Testing
 
-[Playwright](https://playwright.dev) end-to-end tests run against the live site on desktop and mobile viewports
-after every production deploy ([E2E Tests workflow](https://github.com/Troy2727/analytica/actions/workflows/e2e.yml)):
+[Playwright](https://playwright.dev) end-to-end tests run on desktop and mobile viewports against a fresh local
+Supabase (every migration, plus the demo account and its example traffic) and a local build of the app, on every
+pull request and push to main ([E2E local workflow](https://github.com/Troy2727/analytica/actions/workflows/e2e-local.yml)).
+After every production deploy, a short read-only check runs the public-page and API tests against the live site
+([E2E Tests workflow](https://github.com/Troy2727/analytica/actions/workflows/e2e.yml)). Among them:
 
 - **Public pages:** the homepage renders and its own tracking calls are stored, no horizontal scroll on mobile,
   logged-out visitors are redirected to sign-in, wrong passwords show an error, and unknown routes return a 404.
@@ -659,13 +662,16 @@ after every production deploy ([E2E Tests workflow](https://github.com/Troy2727/
 - **Signed-in flow:** the demo account sees its dashboard, site analytics, custom events, PageSpeed scores and
   settings.
 
-None of the tests write to the database.
+Tests that sign in and change data (threads, markers, reports and so on) only run against the local database,
+never production.
 
 ```bash
 npx playwright install chromium
-npm test                                  # against production
-BASE_URL=https://<deployment> npm test    # against another deployment
+BASE_URL=http://localhost:3000 npm test   # against a local build on a local Supabase
+npx playwright test e2e/public-pages.spec.ts e2e/api.spec.ts   # the read-only check, against production
 ```
+
+The local stack is `supabase start` with `supabase/config.toml`, seeded by `.github/scripts/e2e-local-seed.sh`.
 
 The homepage tracking test expects production, since the tracking script always reports to the live API.
 

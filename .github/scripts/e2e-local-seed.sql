@@ -6,6 +6,8 @@
 -- example-traffic job stays, so the last hour and the live view keep data.
 SELECT cron.unschedule(jobname) FROM cron.job WHERE command ILIKE '%net.http%';
 
--- The demo account (created by e2e-local-seed.sh) owns the demo site.
+-- The demo account (created by e2e-local-seed.sh) owns the demo site and,
+-- as on production, has an API key.
 INSERT INTO websites (name, user_id)
 SELECT 'analytica-phi.vercel.app', id FROM users WHERE email = 'demo@example.com';
+UPDATE users SET api = 'local-' || md5(random()::text) WHERE email = 'demo@example.com';
