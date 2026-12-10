@@ -622,8 +622,8 @@ You need Node 20+ and a Supabase project.
    WEBHOOK_SECRET_KEY=<openssl rand -base64 32>    # optional, for webhooks
    RESEND_API_KEY=<key>                            # optional, for email reports
    REPORTS_FROM="Analytica <reports@yourdomain.com>"  # optional, a verified Resend sender
-   GOOGLE_CLIENT_ID=<id>                           # optional, for the Google Analytics import
-   GOOGLE_CLIENT_SECRET=<secret>                   # optional, for the Google Analytics import
+   GOOGLE_CLIENT_ID=<id>                           # optional, for the Google Analytics import and Keywords
+   GOOGLE_CLIENT_SECRET=<secret>                   # optional, for the Google Analytics import and Keywords
    ```
 
 3. `npm install` and `npm run dev`, then open http://localhost:3000.
@@ -631,9 +631,11 @@ You need Node 20+ and a Supabase project.
    (`select vault.create_secret('<value>', 'cron_secret');`, never in a file), set your deployment's URL in
    `supabase/migrations/016_monitor_schedule.sql`, and apply it. Stop the checks with
    `select cron.unschedule('analytica-monitor');`.
-5. Optional, the Google Analytics import: in Google Cloud, enable the Google Analytics Data API and Admin API,
-   create a web OAuth client with the scope `analytics.readonly`, and add
-   `https://<your deployment>/api/imports/google/callback` as a redirect URI.
+5. Optional, the Google Analytics import and the Keywords tab: in Google Cloud, enable the Google Analytics Data
+   API and Admin API (import) and the Google Search Console API (Keywords), create a web OAuth client, and add
+   both `https://<your deployment>/api/imports/google/callback` and
+   `https://<your deployment>/api/search-console/callback` as redirect URIs. While the consent screen is in
+   Testing, add each Google account that will connect as a test user.
 
 Every variable after the service role key is optional and only needed for its own feature. `.env.example` lists
 them all.
