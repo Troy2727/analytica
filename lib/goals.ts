@@ -73,6 +73,13 @@ export const patternMatcher = (pattern: string) => {
 
 export const matchesPattern = (pattern: string, path: string) => patternMatcher(pattern)(path);
 
+/** The pattern as a SQL LIKE pattern over comparable paths, for the database's reports: `*` is `%`, the rest literal. */
+export const likePattern = (pattern: string) =>
+  normalizePath(pattern)
+    .split("*")
+    .map((part) => comparable(part).replace(/[\\%_]/g, "\\$&"))
+    .join("%");
+
 /** Each session's page paths, normalized once for all goals and funnels. */
 export type SessionPaths = string[][];
 

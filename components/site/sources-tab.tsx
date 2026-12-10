@@ -1,24 +1,22 @@
 "use client";
 
 import { ArrowBigUpDash } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { DocsLink, Panel } from "@/components/site/panel";
 import ReportChart from "@/components/site/report-chart";
 import ReportTable, { type Column } from "@/components/site/report-table";
+import { TabLoading } from "@/components/site/skeleton";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useSourcesReport } from "@/hooks/useSourcesReport";
 import { sourceLabel } from "@/lib/analytics";
-import type { BrowserEvent } from "@/lib/browser-events";
 import { type Dimension, parseFilters, setFilter, withFilters } from "@/lib/filters";
 import { compactNumber, formatDuration, formatRate } from "@/lib/format";
 import { listDefinitions } from "@/lib/goal-definitions";
-import { countSeries } from "@/lib/report-series";
-import { dimensionValue, SOURCE_DIMENSIONS, type SourceDimension, type SourceRow, sourcesReport } from "@/lib/sources-report";
+import { SOURCE_DIMENSIONS, type SourceDimension, type SourceRow } from "@/lib/sources-report";
 import { isHourly } from "@/lib/timeframe";
-import type { Engagement, PageView, Visit } from "@/types";
 
 const glass = "border-navy-800 bg-navy-900/20 text-neutral-100 backdrop-blur-sm hover:bg-navy-900/80";
-const DEFAULT_PLOTTED = 5;
 
 const count = (v: number | null) => (v === null ? "—" : compactNumber(v));
 const perVisit = (v: number | null) => (v === null ? "—" : (Math.round(v * 100) / 100).toFixed(2));
@@ -37,10 +35,7 @@ const GOAL_COLUMNS: Column<SourceRow>[] = [
 ];
 
 interface Props {
-  visits: Visit[];
-  pageViews: PageView[];
-  engagement: Engagement[];
-  browserEvents: BrowserEvent[];
+  domain: string;
   timeframe: string;
   asOf: number;
   websiteId?: string | null;
@@ -49,11 +44,12 @@ interface Props {
 }
 
 /** Where visits came from: a chart and a table grouped by traffic type, source, medium, campaign or referring site. */
-export default function SourcesTab({ visits, pageViews, engagement, browserEvents, timeframe, asOf, websiteId, onShowGeneral }: Props) {
+export default function SourcesTab({ domain, timeframe, asOf, websiteId, onShowGeneral }: Props) {
   const [dimension, setDimension] = useState<SourceDimension>("type");
   const [chosen, setChosen] = useState<string[] | null>(null); // null: the top rows
   const [highlight, setHighlight] = useState<string | null>(null);
-  const [goalPatterns, setGoalPatterns] = useState<string[]>([]);
+  // null until the site's goals have loaded, so the report is asked for once.
+  const [goalPatterns, setGoalPatterns] = useState<string[] | null>(websiteId ? null : []);
 
   useEffect(() => {
     if (!websiteId) return;
@@ -66,13 +62,8 @@ export default function SourcesTab({ visits, pageViews, engagement, browserEvent
     };
   }, [websiteId]);
 
-  const report = useMemo(
-    () => sourcesReport({ visits, pageViews, engagement, browserEvents }, dimension, goalPatterns),
-    [visits, pageViews, engagement, browserEvents, dimension, goalPatterns]
-  );
-  const plotted = chosen ?? report.rows.slice(0, DEFAULT_PLOTTED).map((r) => r.key);
-  const points = useMemo(() => countSeries(visits, (v) => dimensionValue(v, dimension), plotted, timeframe, asOf), [visits, dimension, plotted, timeframe, asOf]);
-  const columns = goalPatterns.length ? [...BASE_COLUMNS, ...GOAL_COLUMNS] : BASE_COLUMNS;
+  const { report, plotted, points, error, retry } = useSourcesReport({ domain, timeframe, asOf, dimension, goalPatterns, chosen });
+  const columns = goalPatterns?.length ? [...BASE_COLUMNS, ...GOAL_COLUMNS] : BASE_COLUMNS;
   const label = SOURCE_DIMENSIONS.find((d) => d.value === dimension)!.label;
 
   // "Source / medium" pairs aren't a single filter; every other grouping is.
@@ -84,7 +75,20 @@ export default function SourcesTab({ visits, pageViews, engagement, browserEvent
     onShowGeneral();
   };
 
-  if (visits.length === 0) {
+  if (error) {
+    return (
+      <Panel>
+        <CardContent role="alert" className="p-12 text-center">
+          <p className="text-lg font-semibold text-neutral-100">Sources didn&apos;t load</p>
+          <button type="button" onClick={retry} className="mt-4 rounded-md border border-navy-700 px-4 py-2 text-sm text-neutral-100 hover:bg-navy-800">
+            Retry
+          </button>
+        </CardContent>
+      </Panel>
+    );
+  }
+  if (!report) return <TabLoading />;
+  if (report.total.visits === 0) {
     return (
       <Panel>
         <CardContent className="p-12 text-center">
