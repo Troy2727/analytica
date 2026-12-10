@@ -53,7 +53,7 @@ change its password, Discord ID or demo website.
     </td>
     <td width="50%" valign="top">
       <img src="docs/icons/repeat.svg" width="20" height="20" alt="" /> <b>Returning visitors</b> <img src="https://img.shields.io/badge/NEW-10B981?style=flat-square" height="18" alt="New" /><br />
-      New and returning visitors per day, how many came back the next day and after a week, time on site by first-visit day, and a curve of how many keep coming back. Visitors are recognised by a random id kept in the browser's storage for 13 months. On the Audience tab.
+      New and returning visitors per day, how many came back the next day and after a week, time on site by first-visit day, and a curve of how many keep coming back. Visitors are recognised by a random id kept in the browser's storage for 13 months; add <code>data-returning="false"</code> to the script tag to keep none. On the Audience tab.
     </td>
   </tr>
   <tr>
@@ -340,6 +340,7 @@ Optional attributes on the script tag:
 | `data-add-file-types="xyz"` | Add extensions to that list |
 | `data-web-vitals="false"` | Don't record Core Web Vitals |
 | `data-errors="false"` | Don't record JavaScript errors |
+| `data-returning="false"` | Keep no visitor id in the browser (deletes one saved earlier); Returning visitors then has no data for the site |
 
 <p align="center">
   <a href="https://github.com/Troy2727/analytica/raw/main/docs/diagrams/renders/tracking-flow.gif"><img src="docs/diagrams/renders/tracking-flow.gif" alt="How a page view is tracked" width="100%" /></a>

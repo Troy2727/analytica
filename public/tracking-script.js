@@ -18,6 +18,7 @@
  *   data-add-file-types="xyz"     add to them
  *   data-web-vitals="false"       don't report Core Web Vitals
  *   data-errors="false"           don't report JavaScript errors
+ *   data-returning="false"        keep no visitor id (no returning-visitor counts)
  *
  * Core Web Vitals (LCP, INP, CLS, FCP, TTFB) of the page load are sent once as
  * `web_vitals` when the page is first hidden.
@@ -202,10 +203,21 @@
 
   // An anonymous random id for this browser, sent with session_start so a visit
   // can count as a return (Audience → Returning). Replaced after 13 months.
+  // With data-returning="false" none is kept, and one saved earlier is deleted.
   var KEY_VISITOR = "analytica_visitor";
   var KEY_VISITOR_SINCE = "analytica_visitor_since";
   var VISITOR_MS = 395 * 24 * 60 * 60 * 1000;
+  var keepVisitor = attribute("data-returning") !== "false";
+  if (!keepVisitor) {
+    try {
+      localStorage.removeItem(KEY_VISITOR);
+      localStorage.removeItem(KEY_VISITOR_SINCE);
+    } catch {
+      // blocked: nothing was saved
+    }
+  }
   function visitorId() {
+    if (!keepVisitor) return undefined;
     var id = load(KEY_VISITOR);
     var since = Number(load(KEY_VISITOR_SINCE));
     if (!id || !since || Date.now() - since > VISITOR_MS) {

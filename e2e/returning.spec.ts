@@ -1,4 +1,6 @@
-import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { test, expect, type Page } from "@playwright/test";
 import { cameBack, dayRange, newVsReturning, stillComingBack, timeByCohort, type VisitorVisit } from "@/lib/returning";
 
 // Pure tests: no browser, no server. Days are in UTC unless a test says otherwise.
@@ -73,5 +75,53 @@ test.describe("Returning visitors", () => {
     expect(curve[1].active).toBeCloseTo((1 / 3) * 100); // a back; b not; c first visited Mar 9, one day before today
     expect(curve[2].active).toBe(0); // a and b only: neither on Mar 3
     expect(curve[10].active).toBeNull(); // the earliest first visit (Mar 1) is only 9 days before today
+  });
+});
+
+// --- The tracking script's visitor id, in a real browser ---
+
+const SCRIPT = readFileSync(path.join(__dirname, "../public/tracking-script.js"), "utf8");
+const ENDPOINT = "https://analytica-phi.vercel.app/api/track";
+
+/** Opens a page with the script; returns the session_start it sent and the stored visitor id. */
+async function sessionStart(page: Page, attributes = "") {
+  const sent: Record<string, unknown>[] = [];
+  await page.route(ENDPOINT, async (route) => {
+    sent.push(JSON.parse(route.request().postData() ?? "{}"));
+    await route.fulfill({ status: 201, body: "{}", headers: { "access-control-allow-origin": "*" } });
+  });
+  const html = `<html><body><script defer data-domain="site.test" ${attributes} src="https://site.test/t.js"></script></body></html>`;
+  await page.route("https://site.test/**", (route) =>
+    route.request().url().endsWith("/t.js")
+      ? route.fulfill({ contentType: "application/javascript", body: SCRIPT })
+      : route.fulfill({ contentType: "text/html", body: html })
+  );
+  await page.goto("https://site.test/page");
+  await expect.poll(() => sent.filter((s) => s.event === "session_start").length).toBe(1);
+  const stored = await page.evaluate(() => localStorage.getItem("analytica_visitor"));
+  return { start: sent.find((s) => s.event === "session_start")!, stored };
+}
+
+test.describe("tracking script: visitor id", () => {
+  test.skip(({ isMobile }) => isMobile, "Same script on every viewport");
+
+  test("by default a random visitor id is kept and sent with session_start", async ({ page }) => {
+    const { start, stored } = await sessionStart(page);
+    expect(stored).toMatch(/^visitor-[0-9a-f]+$/);
+    expect(start.visitorId).toBe(stored);
+  });
+
+  test('data-returning="false" keeps no id, sends none, and deletes one saved earlier', async ({ page }) => {
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem("seeded")) {
+        localStorage.setItem("analytica_visitor", "visitor-old");
+        localStorage.setItem("analytica_visitor_since", String(Date.now()));
+        sessionStorage.setItem("seeded", "1");
+      }
+    });
+    const { start, stored } = await sessionStart(page, 'data-returning="false"');
+    expect(start.visitorId).toBeUndefined();
+    expect(stored).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem("analytica_visitor_since"))).toBeNull();
   });
 });
