@@ -23,7 +23,7 @@ IMMUTABLE
 SET search_path = public
 AS $$
 DECLARE
-  out BYTEA := ''::bytea;
+  buf BYTEA := ''::bytea;
   i INT := 1;
   n INT := length(t);
   c TEXT;
@@ -33,14 +33,14 @@ BEGIN
     c := substr(t, i, 1);
     IF c = '%' THEN
       IF substr(t, i + 1, 2) !~ '^[0-9A-Fa-f]{2}$' THEN RETURN NULL; END IF;
-      out := out || decode(substr(t, i + 1, 2), 'hex');
+      buf := buf || decode(substr(t, i + 1, 2), 'hex');
       i := i + 3;
     ELSE
-      out := out || convert_to(c, 'UTF8');
+      buf := buf || convert_to(c, 'UTF8');
       i := i + 1;
     END IF;
   END LOOP;
-  RETURN convert_from(out, 'UTF8');
+  RETURN convert_from(buf, 'UTF8');
 EXCEPTION WHEN others THEN
   RETURN NULL;
 END;
@@ -150,7 +150,7 @@ SELECT jsonb_build_object(
   'keys', to_jsonb((SELECT keys FROM lines)),
   'buckets', COALESCE((SELECT jsonb_agg(jsonb_build_object('at', at, 'total', total, 'counts', counts) ORDER BY at) FROM (
       SELECT to_char(b, 'YYYY-MM-DD"T"HH24:MI:SS') AS at, SUM(n) AS total,
-        COALESCE(jsonb_object_agg(key, n) FILTER (WHERE key = ANY ((SELECT keys FROM lines))), '{}'::jsonb) AS counts
+        COALESCE(jsonb_object_agg(key, n) FILTER (WHERE key = ANY ((SELECT keys FROM lines)::TEXT[])), '{}'::jsonb) AS counts
       FROM bk GROUP BY b
     ) t), '[]'::jsonb),
   'first', (SELECT floor(extract(epoch FROM min(created_at)) * 1000)::BIGINT FROM s)
