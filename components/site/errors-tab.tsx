@@ -1,13 +1,15 @@
 "use client";
 
 import { Bug, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, MapPin } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Panel } from "@/components/site/panel";
 import { browserIcon, deviceIcon, osIcon } from "@/components/site/platform-icons";
+import { TabLoading } from "@/components/site/skeleton";
+import { useErrorsReport, useOccurrences } from "@/hooks/useErrorsReport";
 import { pathOf } from "@/lib/analytics";
 import { compactNumber, longDate } from "@/lib/format";
-import { errorLocation, type ErrorGroup, groupErrors, sparkline } from "@/lib/js-errors";
+import { errorLocation, type ErrorSummary } from "@/lib/js-errors";
 import { cn } from "@/lib/utils";
 import type { JsError } from "@/types";
 
@@ -130,21 +132,59 @@ function Occurrence({ row, now, onOpenSession }: { row: JsError; now: number; on
   );
 }
 
+interface Period {
+  domain: string;
+  timeframe: string;
+  asOf: number;
+}
+
+/** An open group's newest occurrences, more on request. */
+function Occurrences({ period, group, rows, onOpenSession }: { period: Period; group: ErrorSummary; rows: JsError[] | null; onOpenSession?: (id: string) => void }) {
+  const [shown, setShown] = useState(OCCURRENCES_STEP);
+  const { list, error, retry } = useOccurrences({ ...period, group, rows, limit: shown });
+  if (!list) {
+    return error ? (
+      <p className="text-sm text-neutral-300">
+        These occurrences couldn&apos;t be loaded.{" "}
+        <button type="button" className={iconButton} onClick={retry}>
+          Retry
+        </button>
+      </p>
+    ) : (
+      <p className="text-sm text-neutral-400">Loading occurrences…</p>
+    );
+  }
+  return (
+    <>
+      <ul className="space-y-3">
+        {list.map((row) => (
+          <Occurrence key={row.id} row={row} now={period.asOf} onOpenSession={onOpenSession} />
+        ))}
+      </ul>
+      {shown < group.count && (
+        <button type="button" className={iconButton} disabled={list.length < shown} onClick={() => setShown(shown + OCCURRENCES_STEP * 2)}>
+          Show more ({group.count - shown} left)
+        </button>
+      )}
+    </>
+  );
+}
+
 function ErrorCard({
+  period,
   group,
-  counts,
-  now,
+  rows,
   onOpenSession,
 }: {
-  group: ErrorGroup;
-  counts: number[];
-  now: number;
+  period: Period;
+  group: ErrorSummary;
+  rows: JsError[] | null;
   onOpenSession?: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [shown, setShown] = useState(OCCURRENCES_STEP);
-  const occurrences = group.occurrences.length;
-  const panelId = `error-${group.occurrences[0].id}`;
+  const now = period.asOf;
+  const occurrences = group.count;
+  const panelId = `error-${group.newest}`;
   return (
     <li className={cn("rounded-lg border transition-colors duration-150", open ? "border-blue-400/30 bg-navy-900/60" : "border-navy-800 bg-navy-900/30")}>
       <button
@@ -162,7 +202,7 @@ function ErrorCard({
           <span className="block text-xs text-neutral-500">Last seen {timeAgo(group.lastSeen, now)}</span>
         </span>
         <span className="hidden md:block">
-          <Sparkline counts={counts} />
+          <Sparkline counts={group.bars} />
         </span>
         <span className="w-20 shrink-0 text-right">
           <span className="block text-lg font-bold text-white">{compactNumber(occurrences)}</span>
@@ -176,16 +216,7 @@ function ErrorCard({
       </button>
       {open && (
         <div id={panelId} className="space-y-3 border-t border-navy-800 p-4">
-          <ul className="space-y-3">
-            {group.occurrences.slice(0, shown).map((row) => (
-              <Occurrence key={row.id} row={row} now={now} onOpenSession={onOpenSession} />
-            ))}
-          </ul>
-          {shown < occurrences && (
-            <button type="button" className={iconButton} onClick={() => setShown(shown + OCCURRENCES_STEP * 2)}>
-              Show more ({occurrences - shown} left)
-            </button>
-          )}
+          <Occurrences period={period} group={group} rows={rows} onOpenSession={onOpenSession} />
         </div>
       )}
     </li>
@@ -197,19 +228,30 @@ function ErrorCard({
  * over time, how many sessions hit each, and every occurrence with its stack trace.
  */
 export default function ErrorsTab({
-  errors,
+  domain,
+  timeframe,
   asOf,
   onOpenSession,
-}: {
-  errors: JsError[];
-  asOf: number;
+}: Period & {
   /** Opens the visit an occurrence happened in (Sessions tab). */
   onOpenSession?: (id: string) => void;
 }) {
   const [page, setPage] = useState(0);
-  const groups = useMemo(() => groupErrors(errors), [errors]);
-  const start = useMemo(() => Math.min(...errors.map((row) => Date.parse(row.created_at)), asOf), [errors, asOf]);
-  const sessions = useMemo(() => new Set(errors.map((row) => row.client_session_id).filter(Boolean)).size, [errors]);
+  const { report, rows, error, retry } = useErrorsReport({ domain, timeframe, asOf, bars: BARS });
+  if (!report) {
+    if (!error) return <TabLoading />;
+    return (
+      <Panel>
+        <CardContent className="flex flex-col items-center gap-4 p-8 text-center text-sm text-neutral-100">
+          <p>JavaScript errors couldn&apos;t be loaded.</p>
+          <button type="button" className={iconButton} onClick={retry}>
+            Retry
+          </button>
+        </CardContent>
+      </Panel>
+    );
+  }
+  const { groups, total, sessions } = report;
 
   const pages = Math.max(1, Math.ceil(groups.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
@@ -223,13 +265,13 @@ export default function ErrorsTab({
           JavaScript Errors
         </CardTitle>
         <CardDescription className="text-neutral-400">
-          {errors.length > 0
-            ? `${compactNumber(errors.length)} ${errors.length === 1 ? "error" : "errors"} · ${groups.length} distinct · ${compactNumber(sessions)} ${sessions === 1 ? "session" : "sessions"} affected`
+          {total > 0
+            ? `${compactNumber(total)} ${total === 1 ? "error" : "errors"} · ${groups.length} distinct · ${compactNumber(sessions)} ${sessions === 1 ? "session" : "sessions"} affected`
             : "Uncaught errors and unhandled promise rejections in your visitors' browsers"}
         </CardDescription>
       </CardHeader>
 
-      {errors.length === 0 ? (
+      {total === 0 ? (
         <CardContent className="py-10 text-center">
           <p className="text-neutral-300">No JavaScript errors recorded</p>
           <p className="mt-1 text-sm text-neutral-500">
@@ -242,10 +284,10 @@ export default function ErrorsTab({
           <ul className="space-y-3">
             {visible.map((group) => (
               <ErrorCard
-                key={group.key}
+                key={`${group.name}\u0000${group.message}`}
+                period={{ domain, timeframe, asOf }}
                 group={group}
-                counts={sparkline(group.occurrences, start, asOf, BARS)}
-                now={asOf}
+                rows={rows}
                 onOpenSession={onOpenSession}
               />
             ))}

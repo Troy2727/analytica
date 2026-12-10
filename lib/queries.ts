@@ -11,6 +11,8 @@ import type { Filter } from "@/lib/filters";
 import type { Overview, OverviewList } from "@/lib/overview";
 import type { BrowserEvent } from "@/lib/browser-events";
 import type { KeyCount } from "@/lib/events-report";
+import type { ErrorsReport } from "@/lib/js-errors";
+import type { VitalsReport } from "@/lib/web-vitals";
 import type { CountedBucket } from "@/lib/report-series";
 import type { SourceDimension, SourceSums } from "@/lib/sources-report";
 import type { PageShow, PageSums } from "@/lib/pages-report";
@@ -562,6 +564,55 @@ export async function getSessionsPage(
     throw new Error(error.message);
   }
   return data as SessionsPageData;
+}
+
+const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
+
+/** The Performance tab's real-user Web Vitals, computed in the database; null before migration 046. */
+export async function getVitalsReport(domain: string, start: number | null, end: number | null): Promise<VitalsReport | null> {
+  const { data, error, status } = await supabase.rpc("vitals_report", {
+    p_domain: domain,
+    p_from: iso(start),
+    p_to: iso(end),
+    p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+  if (error) {
+    if (error.code === "PGRST202" || status === 404) return null;
+    throw new Error(error.message);
+  }
+  return data as VitalsReport;
+}
+
+/** The Errors tab's groups, computed in the database; null before migration 046. Sparklines end at `asOf`. */
+export async function getErrorsReport(domain: string, start: number | null, end: number | null, asOf: number, bars: number): Promise<ErrorsReport | null> {
+  const { data, error, status } = await supabase.rpc("errors_report", {
+    p_domain: domain,
+    p_from: iso(start),
+    p_to: iso(end),
+    p_end: iso(asOf),
+    p_bars: bars,
+  });
+  if (error) {
+    if (error.code === "PGRST202" || status === 404) return null;
+    throw new Error(error.message);
+  }
+  return data as ErrorsReport;
+}
+
+/** The newest `limit` occurrences of one error (same name and message) in the period. */
+export async function getErrorOccurrences(
+  domain: string,
+  start: number | null,
+  end: number | null,
+  error: { name: string; message: string },
+  limit: number
+): Promise<JsError[]> {
+  let q = supabase.from("js_errors").select("*").eq("domain", domain).eq("name", error.name).eq("message", error.message);
+  if (start !== null) q = q.gte("created_at", new Date(start).toISOString());
+  if (end !== null) q = q.lt("created_at", new Date(end).toISOString());
+  const { data, error: failed } = await q.order("created_at", { ascending: false }).order("id").limit(limit).returns<JsError[]>();
+  if (failed) throw new Error(failed.message);
+  return data ?? [];
 }
 
 /** What events_report (migration 044) returns. */

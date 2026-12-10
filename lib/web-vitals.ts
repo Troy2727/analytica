@@ -1,6 +1,9 @@
 // Real-user Core Web Vitals: validating what the tracking script sends, and
 // summarizing stored rows for the Performance tab.
 
+import { pathOf } from "@/lib/analytics";
+import { bucketStart } from "@/lib/buckets";
+import { capitalize } from "@/lib/format";
 import type { WebVital } from "@/types";
 
 export type VitalKey = "lcp" | "inp" | "cls" | "fcp" | "ttfb";
@@ -91,6 +94,65 @@ export function groupVitals(rows: WebVital[], labelOf: (row: WebVital) => string
   }
   return [...groups].map(([label, rows]) => ({ label, rows })).sort((a, b) => b.rows.length - a.rows.length);
 }
+
+// --- The Performance tab's report (vitals_report, migration 046, computes the same) ---
+
+export type Breakdown = "pages" | "devices" | "browsers" | "countries";
+
+/** A load's label in each breakdown table. */
+export const BREAKDOWN_LABEL: Record<Breakdown, (row: WebVital) => string> = {
+  pages: (row) => `/${pathOf(row.page)}`,
+  devices: (row) => capitalize(row.device_type || "Unknown"),
+  browsers: (row) => row.browser_name || "Unknown",
+  countries: (row) => row.country || "Unknown",
+};
+const BREAKDOWN_KEYS = Object.keys(BREAKDOWN_LABEL) as Breakdown[];
+const BREAKDOWN_ROWS = 20;
+
+/** A vital at each of PERCENTILES, in that order; null when nothing was measured. */
+export type AtPercentiles = (number | null)[] | null;
+export type VitalPercentiles = Partial<Record<VitalKey, AtPercentiles>>;
+
+export interface VitalsReport {
+  /** Page loads with a measurement. */
+  loads: number;
+  tiles: Partial<Record<VitalKey, { values: AtPercentiles; good: number; samples: number }>>;
+  /** Days (start, ms, in the browser's time zone) with a load, oldest first. */
+  daily: { start: number; values: VitalPercentiles }[];
+  /** Each breakdown's 20 labels with the most loads. */
+  breakdowns: Partial<Record<Breakdown, { label: string; loads: number; values: VitalPercentiles }[]>>;
+}
+
+const atPercentiles = (values: number[]): AtPercentiles => (values.length ? PERCENTILES.map((p) => percentile(values, p)) : null);
+const allVitals = (rows: WebVital[]): VitalPercentiles => Object.fromEntries(VITAL_KEYS.map((key) => [key, atPercentiles(valuesOf(rows, key))]));
+
+/** The Performance tab's numbers over `rows` (in id order, which breaks ties between equal breakdown rows). */
+export function vitalsReport(rows: WebVital[]): VitalsReport {
+  if (!rows.length) return { loads: 0, tiles: {}, daily: [], breakdowns: {} };
+  return {
+    loads: rows.length,
+    tiles: Object.fromEntries(
+      VITAL_KEYS.map((key) => {
+        const values = valuesOf(rows, key);
+        return [key, { values: atPercentiles(values), good: values.filter((v) => rate(key, v) === "good").length, samples: values.length }];
+      })
+    ),
+    daily: groupVitals(rows, (row) => String(bucketStart(row.created_at, false)))
+      .map(({ label, rows: dayRows }) => ({ start: Number(label), values: allVitals(dayRows) }))
+      .sort((a, b) => a.start - b.start),
+    breakdowns: Object.fromEntries(
+      BREAKDOWN_KEYS.map((key) => [
+        key,
+        groupVitals(rows, BREAKDOWN_LABEL[key])
+          .slice(0, BREAKDOWN_ROWS)
+          .map((group) => ({ label: group.label, loads: group.rows.length, values: allVitals(group.rows) })),
+      ])
+    ),
+  };
+}
+
+/** A vital's value at percentile `p` from a report, or null. */
+export const valueAt = (values: AtPercentiles | undefined, p: Percentile): number | null => values?.[PERCENTILES.indexOf(p)] ?? null;
 
 // --- Validating a `web_vitals` request from the tracking script ---
 

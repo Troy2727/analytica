@@ -6,7 +6,7 @@ import { getSavedMetrics, runPageSpeed } from "@/actions/pagespeed";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import UptimePanel from "@/components/site/uptime-panel";
-import { WebVitalsPanel } from "@/components/site/web-vitals-panel";
+import { RealUserVitals } from "@/components/site/web-vitals-panel";
 import {
   formatMetric,
   grade,
@@ -15,7 +15,7 @@ import {
   SCORE_METRICS,
   TIMING_METRICS,
 } from "@/lib/pagespeed";
-import type { PerformanceMetrics, WebVital } from "@/types";
+import type { PerformanceMetrics } from "@/types";
 
 const tile =
   "group relative rounded-xl border border-blue-400/20 bg-gradient-to-br from-blue-900/20 to-black backdrop-blur-sm transition-all duration-300 hover:border-navy-700 hover:bg-navy-800/50";
@@ -122,18 +122,18 @@ function Recommendations({ metrics }: { metrics: PerformanceMetrics }) {
 /**
  * Lighthouse scores for the site, saved from the last run; "Analyze" runs a fresh one.
  * `readOnly` (shared view) shows the given metrics with no way to re-run.
- * With `webVitals` (owner view) real-user Core Web Vitals are shown above them.
+ * With `vitals` (owner view) the period's real-user Core Web Vitals are shown above them.
  */
 export default function PerformanceTab({
   domain,
   readOnly = false,
   metrics: givenMetrics = null,
-  webVitals,
+  vitals,
 }: {
   domain: string;
   readOnly?: boolean;
   metrics?: PerformanceMetrics | null;
-  webVitals?: WebVital[];
+  vitals?: { timeframe: string; asOf: number };
 }) {
   const [savedMetrics, setMetrics] = useState<PerformanceMetrics | null>(null);
   const [running, setRunning] = useState(false);
@@ -180,7 +180,7 @@ export default function PerformanceTab({
   return (
     <div className="space-y-6">
       {!readOnly && <UptimePanel domain={domain} />}
-      {webVitals && <WebVitalsPanel rows={webVitals} />}
+      {vitals && <RealUserVitals domain={domain} timeframe={vitals.timeframe} asOf={vitals.asOf} />}
       <Card className="border border-blue-400/20 bg-gradient-to-br from-blue-900/20 to-black text-neutral-100">
         {header}
         {metrics ? (

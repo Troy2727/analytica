@@ -6,26 +6,25 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "rec
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { type ChartConfig, ChartContainer, ChartTooltip } from "@/components/ui/chart";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/site/panel";
-import { pathOf } from "@/lib/analytics";
-import { bucketStart } from "@/lib/buckets";
-import { capitalize, compactNumber } from "@/lib/format";
+import { TabLoading } from "@/components/site/skeleton";
+import { useVitalsReport } from "@/hooks/useVitalsReport";
+import { compactNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
+  type Breakdown,
   formatVital,
-  groupVitals,
   type Percentile,
   PERCENTILES,
-  percentile,
   rate,
   type Rating,
-  summarize,
+  valueAt,
   VITAL_KEYS,
   type VitalKey,
   VITALS,
-  valuesOf,
+  type VitalsReport,
 } from "@/lib/web-vitals";
-import type { WebVital } from "@/types";
 
 const RATING: Record<Rating, { label: string; dot: string; pill: string }> = {
   good: { label: "Good", dot: "bg-emerald-400", pill: "bg-emerald-500/15 text-emerald-400" },
@@ -33,13 +32,12 @@ const RATING: Record<Rating, { label: string; dot: string; pill: string }> = {
   poor: { label: "Poor", dot: "bg-red-400", pill: "bg-red-500/15 text-red-400" },
 };
 
-const BREAKDOWNS = {
-  pages: { label: "Pages", of: (row: WebVital) => `/${pathOf(row.page)}` },
-  devices: { label: "Devices", of: (row: WebVital) => capitalize(row.device_type || "Unknown") },
-  browsers: { label: "Browsers", of: (row: WebVital) => row.browser_name || "Unknown" },
-  countries: { label: "Countries", of: (row: WebVital) => row.country || "Unknown" },
+const BREAKDOWNS: Record<Breakdown, { label: string }> = {
+  pages: { label: "Pages" },
+  devices: { label: "Devices" },
+  browsers: { label: "Browsers" },
+  countries: { label: "Countries" },
 };
-type Breakdown = keyof typeof BREAKDOWNS;
 
 const LINE_COLOR = "#60a5fa";
 const CHART_CONFIG = { value: { label: "Value", color: LINE_COLOR } } satisfies ChartConfig;
@@ -57,18 +55,22 @@ function RatingDot({ rating }: { rating: Rating | null }) {
 
 function VitalTile({
   vital,
-  rows,
+  report,
   p,
   selected,
   onSelect,
 }: {
   vital: VitalKey;
-  rows: WebVital[];
+  report: VitalsReport;
   p: Percentile;
   selected: boolean;
   onSelect: () => void;
 }) {
-  const { value, rating, goodShare, samples } = summarize(rows, vital, p);
+  const tile = report.tiles[vital];
+  const value = valueAt(tile?.values, p);
+  const rating = value === null ? null : rate(vital, value);
+  const samples = tile?.samples ?? 0;
+  const goodShare = tile && samples ? Math.round((tile.good / samples) * 100) : null;
   return (
     <button
       type="button"
@@ -106,24 +108,38 @@ function VitalTile({
   );
 }
 
+/** The period's real-user Web Vitals, or a placeholder while they load. */
+export function RealUserVitals({ domain, timeframe, asOf }: { domain: string; timeframe: string; asOf: number }) {
+  const { report, error, retry } = useVitalsReport({ domain, timeframe, asOf });
+  if (report) return <WebVitalsPanel report={report} />;
+  if (!error) return <TabLoading />;
+  return (
+    <Panel>
+      <CardContent className="flex flex-col items-center gap-4 p-8 text-center text-sm text-neutral-100">
+        <p>Web Vitals couldn&apos;t be loaded.</p>
+        <Button variant="outline" className="border-navy-800 bg-navy-900/20 text-neutral-100 backdrop-blur-sm hover:bg-navy-900/80" onClick={retry}>
+          Retry
+        </Button>
+      </CardContent>
+    </Panel>
+  );
+}
+
 /**
  * Core Web Vitals measured in visitors' browsers: a tile per metric at the chosen
  * percentile, the selected metric per day against its thresholds, and a breakdown table.
  */
-export function WebVitalsPanel({ rows }: { rows: WebVital[] }) {
+export function WebVitalsPanel({ report }: { report: VitalsReport }) {
   const [p, setP] = useState<Percentile>(75);
   const [vital, setVital] = useState<VitalKey>("lcp");
   const [breakdown, setBreakdown] = useState<Breakdown>("pages");
 
-  const daily = useMemo(() => {
-    const days = groupVitals(rows, (row) => String(bucketStart(row.created_at, false)));
-    return days
-      .map(({ label, rows: dayRows }) => ({ start: Number(label), value: percentile(valuesOf(dayRows, vital), p) }))
-      .filter((day) => day.value !== null)
-      .sort((a, b) => a.start - b.start);
-  }, [rows, vital, p]);
+  const daily = useMemo(
+    () => report.daily.map((day) => ({ start: day.start, value: valueAt(day.values[vital], p) })).filter((day) => day.value !== null),
+    [report, vital, p]
+  );
 
-  const groups = useMemo(() => groupVitals(rows, BREAKDOWNS[breakdown].of).slice(0, 20), [rows, breakdown]);
+  const groups = report.breakdowns[breakdown] ?? [];
   const info = VITALS[vital];
   const format = (v: number) => formatVital(vital, v);
 
@@ -136,10 +152,10 @@ export function WebVitalsPanel({ rows }: { rows: WebVital[] }) {
             Real-user Web Vitals
           </CardTitle>
           <CardDescription className="text-neutral-400">
-            Measured in your visitors&apos; browsers{rows.length > 0 && ` · ${compactNumber(rows.length)} page loads`}
+            Measured in your visitors&apos; browsers{report.loads > 0 && ` · ${compactNumber(report.loads)} page loads`}
           </CardDescription>
         </div>
-        {rows.length > 0 && (
+        {report.loads > 0 && (
           <div role="group" aria-label="Percentile" className="flex w-fit gap-1 rounded-md border border-navy-800 bg-navy-900/40 p-1">
             {PERCENTILES.map((value) => (
               <button key={value} type="button" aria-pressed={p === value} onClick={() => setP(value)} className={segment(p === value)}>
@@ -150,7 +166,7 @@ export function WebVitalsPanel({ rows }: { rows: WebVital[] }) {
         )}
       </CardHeader>
 
-      {rows.length === 0 ? (
+      {report.loads === 0 ? (
         <CardContent className="py-10 text-center">
           <p className="text-neutral-300">No real-user measurements yet</p>
           <p className="mt-1 text-sm text-neutral-500">
@@ -161,7 +177,7 @@ export function WebVitalsPanel({ rows }: { rows: WebVital[] }) {
         <CardContent className="space-y-6 p-4 sm:p-6">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             {VITAL_KEYS.map((key) => (
-              <VitalTile key={key} vital={key} rows={rows} p={p} selected={vital === key} onSelect={() => setVital(key)} />
+              <VitalTile key={key} vital={key} report={report} p={p} selected={vital === key} onSelect={() => setVital(key)} />
             ))}
           </div>
 
@@ -246,17 +262,17 @@ export function WebVitalsPanel({ rows }: { rows: WebVital[] }) {
                         {group.label}
                       </td>
                       {VITAL_KEYS.map((key) => {
-                        const s = summarize(group.rows, key, p);
+                        const value = valueAt(group.values[key], p);
                         return (
                           <td key={key} className="whitespace-nowrap px-3 py-2 text-right text-neutral-200">
                             <span className="inline-flex items-center gap-1.5">
-                              <RatingDot rating={s.rating} />
-                              {formatVital(key, s.value)}
+                              <RatingDot rating={value === null ? null : rate(key, value)} />
+                              {formatVital(key, value)}
                             </span>
                           </td>
                         );
                       })}
-                      <td className="px-3 py-2 text-right text-neutral-400">{compactNumber(group.rows.length)}</td>
+                      <td className="px-3 py-2 text-right text-neutral-400">{compactNumber(group.loads)}</td>
                     </tr>
                   ))}
                 </tbody>
