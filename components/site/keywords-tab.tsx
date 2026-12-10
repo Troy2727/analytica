@@ -138,7 +138,7 @@ export default function KeywordsTab({ domain, timeframe, asOf, returned }: { dom
                 </SelectContent>
               </Select>
               <p className="text-xs text-neutral-500">
-                {start} to {end} · Search Console data arrives 2–3 days late
+                {start} to {end} · the last 2–3 days can still change
               </p>
             </div>
             <ul aria-label="Search totals" className="grid grid-cols-2 gap-3 md:grid-cols-4">

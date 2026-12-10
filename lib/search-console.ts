@@ -70,13 +70,13 @@ export async function listSites(accessToken: string): Promise<SiteEntry[]> {
   return body.siteEntry ?? [];
 }
 
-/** Totals for the range, and its rows by search term or landing page, most clicks first. */
+/** Totals for the range, and its rows by search term or landing page, most clicks first. Includes the newest days, which Google may still revise. */
 export async function searchReport(accessToken: string, siteUrl: string, startDate: string, endDate: string, show: KeywordShow) {
   const query = (body: object) =>
     call<{ rows?: ApiRow[] }>(`${API}/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`, {
       method: "POST",
       headers: { ...bearer(accessToken), "Content-Type": "application/json" },
-      body: JSON.stringify({ startDate, endDate, ...body }),
+      body: JSON.stringify({ startDate, endDate, dataState: "all", ...body }), // "all" includes the last days Google is still counting
     });
   const [totals, rows] = await Promise.all([query({}), query({ dimensions: [show], rowLimit: ROW_LIMIT })]);
   return {
