@@ -89,8 +89,8 @@ function Cell({ label, value, hint, tone, status }: { label: string; value: stri
       </p>
       {hint &&
         (status ? (
-          <Badge data-status={status} className={cn("mt-0.5 border-transparent px-2 py-0 text-[11px] font-medium leading-5", STATUS[status])}>
-            {hint}
+          <Badge data-status={status} title={hint} className={cn("mt-0.5 max-w-full border-transparent px-1.5 py-0 text-[11px] font-medium leading-5", STATUS[status])}>
+            <span className="truncate whitespace-nowrap">{hint}</span>
           </Badge>
         ) : (
           <p className={cn("text-xs leading-tight", tone === "good" ? "text-emerald-300" : tone === "bad" ? "text-rose-300" : "text-neutral-500")}>{hint}</p>
