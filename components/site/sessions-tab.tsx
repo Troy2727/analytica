@@ -1,13 +1,14 @@
 "use client";
 
 import { Route, Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Panel } from "@/components/site/panel";
+import { TabLoading } from "@/components/site/skeleton";
 import SessionDetail from "@/components/site/session-detail";
 import SessionList from "@/components/site/session-list";
-import { journeyOf, matchPage, SESSIONS_PER_PAGE, sessionSummaries, type SessionRows, withoutSession } from "@/lib/sessions";
+import { useSessionsPage } from "@/hooks/useSessionsPage";
 
 const glassButton = "border-navy-800 bg-navy-900/20 text-neutral-100 backdrop-blur-sm hover:bg-navy-900/80";
 const DEBOUNCE_MS = 300;
@@ -17,31 +18,27 @@ const DEBOUNCE_MS = 300;
  * the one that is open. Owner only: share links don't get this tab.
  */
 export default function SessionsTab({
-  rows,
+  domain,
+  timeframe,
+  asOf,
   sessionId,
   onOpen,
 }: {
-  rows: SessionRows;
+  domain: string;
+  timeframe: string;
+  asOf: number;
   /** The open session (kept in the URL by the page), or null. */
   sessionId: string | null;
   onOpen: (id: string | null) => void;
 }) {
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
-  const [limit, setLimit] = useState(SESSIONS_PER_PAGE);
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setQuery(input);
-      setLimit(SESSIONS_PER_PAGE);
-    }, DEBOUNCE_MS);
+    const timer = setTimeout(() => setQuery(input), DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [input]);
 
-  const all = useMemo(() => sessionSummaries(rows), [rows]);
-  const matching = useMemo(() => matchPage(all, query), [all, query]);
-  const missing = useMemo(() => withoutSession(rows.pageViews), [rows.pageViews]);
-  const open = sessionId ? (all.find((s) => s.id === sessionId) ?? null) : null;
-  const events = useMemo(() => (open ? journeyOf(open.id, rows) : []), [open, rows]);
+  const { list, more, loadMore, open, events, error, retry } = useSessionsPage({ domain, timeframe, asOf, query, sessionId });
 
   return (
     <Panel>
@@ -66,31 +63,45 @@ export default function SessionsTab({
               className="h-9 w-full rounded-md border border-navy-800 bg-navy-950/60 pl-9 pr-3 text-sm text-neutral-100 placeholder:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/40"
             />
           </label>
-          <p className="text-sm text-neutral-400" data-testid="session-count">
-            {matching.length} {matching.length === 1 ? "visit" : "visits"}
-            {query && ` of ${all.length}`}
-          </p>
+          {list && (
+            <p className="text-sm text-neutral-400" data-testid="session-count">
+              {list.matching} {list.matching === 1 ? "visit" : "visits"}
+              {query && ` of ${list.total}`}
+            </p>
+          )}
         </div>
 
-        {matching.length === 0 ? (
+        {!list ? (
+          error ? (
+            <div className="flex flex-col items-center gap-4 p-6 text-center text-sm text-neutral-100">
+              <p>Sessions couldn&apos;t be loaded.</p>
+              <Button variant="outline" className={glassButton} onClick={retry}>
+                Retry
+              </Button>
+            </div>
+          ) : (
+            <TabLoading />
+          )
+        ) : list.matching === 0 ? (
           <p className="rounded-lg border border-dashed border-navy-800 p-6 text-center text-sm text-neutral-400">
-            {all.length === 0 ? "No visits with a session in this range yet." : "No visit viewed a page matching that."}
+            {list.total === 0 ? "No visits with a session in this range yet." : "No visit viewed a page matching that."}
           </p>
         ) : (
-          <SessionList sessions={matching.slice(0, limit)} onOpen={onOpen} />
+          <SessionList sessions={list.sessions} onOpen={onOpen} />
         )}
 
-        {matching.length > limit && (
-          <div className="flex justify-center">
-            <Button variant="outline" className={glassButton} onClick={() => setLimit(limit + SESSIONS_PER_PAGE)}>
-              Load more ({matching.length - limit} left)
+        {list && list.matching > list.sessions.length && (
+          <div className="flex flex-col items-center gap-2">
+            <Button variant="outline" className={glassButton} disabled={more === "loading"} onClick={loadMore}>
+              {more === "loading" ? "Loading…" : `Load more (${list.matching - list.sessions.length} left)`}
             </Button>
+            {more === "failed" && <p className="text-xs text-neutral-400">More visits couldn&apos;t be loaded. Try again.</p>}
           </div>
         )}
 
-        {missing > 0 && (
+        {list && list.without > 0 && (
           <p className="text-xs text-neutral-500">
-            {missing} older page {missing === 1 ? "view has" : "views have"} no session and {missing === 1 ? "isn't" : "aren't"} listed.
+            {list.without} older page {list.without === 1 ? "view has" : "views have"} no session and {list.without === 1 ? "isn't" : "aren't"} listed.
           </p>
         )}
       </CardContent>

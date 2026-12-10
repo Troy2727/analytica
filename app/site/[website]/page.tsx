@@ -61,9 +61,8 @@ const VIEWER_TABS = TABS.filter((t) => !OWNER_TABS.has(t.value));
 const PLACEHOLDER_DELAY_MS = 150;
 
 // Tabs that list or regroup the period's raw rows, and the tables each reads: those load only when the tab is open.
-// (Sources, Pages, Goals and Events' page events ask the database for their numbers themselves.)
+// (Sources, Pages, Goals and Events' page events ask the database for their numbers themselves, and Sessions reads a page at a time.)
 const TAB_TABLES: Record<string, readonly RowTable[]> = {
-  sessions: ["pageViews", "visits", "engagement", "linkEvents", "webVitals", "jsErrors"],
   performance: ["webVitals"],
   errors: ["jsErrors"],
   "custom-events": ["events"],
@@ -444,7 +443,7 @@ export default function SitePage() {
             {placeholders ? <TabLoading /> : websiteId && <AudienceTab domain={domain} websiteId={websiteId} timeframe={timeframe} asOf={data.asOf} />}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="sessions">
-            {placeholders || !rows || !ready("sessions") ? <TabLoading /> : <SessionsTab rows={rows} sessionId={sessionId} onOpen={openSession} />}
+            {placeholders ? <TabLoading /> : <SessionsTab domain={domain} timeframe={timeframe} asOf={data.asOf} sessionId={sessionId} onOpen={openSession} />}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="goals">
             {placeholders ? (

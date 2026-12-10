@@ -89,17 +89,27 @@ export async function getSiteData(domain: string, timeframe: string, asOf: numbe
 
 /**
  * Page views, visits and the other raw rows within the timeframe, plus every custom event, for one domain.
- * Only `tables` are read; the others come back empty.
+ * Only `tables` are read; the others come back empty. With `sessionIds`, only those sessions' rows.
  */
-export async function getSiteRows(domain: string, timeframe: string, asOf: number, tables: readonly RowTable[] = ALL_ROW_TABLES): Promise<SiteRows> {
+export async function getSiteRows(
+  domain: string,
+  timeframe: string,
+  asOf: number,
+  tables: readonly RowTable[] = ALL_ROW_TABLES,
+  sessionIds?: readonly string[]
+): Promise<SiteRows> {
   const since = timeframeStart(timeframe, asOf)?.toISOString();
   // Calendar ranges that end before now (Yesterday, a custom range) also get an upper bound.
   const untilMs = timeframeUntil(timeframe);
   const until = untilMs === null ? undefined : new Date(untilMs).toISOString();
   // Applies the period's bounds to a query on a timestamp column.
-  const bounded = <Q extends { gte: (c: string, v: string) => Q; lt: (c: string, v: string) => Q }>(q: Q, column = "created_at"): Q => {
+  const bounded = <Q extends { gte: (c: string, v: string) => Q; lt: (c: string, v: string) => Q; in: (c: string, v: readonly string[]) => Q }>(
+    q: Q,
+    column = "created_at"
+  ): Q => {
     const from = since ? q.gte(column, since) : q;
-    return until ? from.lt(column, until) : from;
+    const to = until ? from.lt(column, until) : from;
+    return sessionIds ? to.in("client_session_id", sessionIds) : to;
   };
   const views = () => {
     const q = supabase.from("page_views").select("*").eq("domain", domain).order("id");
@@ -520,6 +530,38 @@ export async function getGoalsReport(
     throw new Error(error.message);
   }
   return data as GoalsData;
+}
+
+/** What sessions_page (migration 045) returns: session counts and one page of matching session ids, newest first. */
+export interface SessionsPageData {
+  total: number;
+  matching: number;
+  without: number;
+  ids: string[];
+}
+
+/** One page of the Sessions tab's list, picked in the database; null before migration 045. `query` is matchPage's, trimmed. */
+export async function getSessionsPage(
+  domain: string,
+  start: number | null,
+  end: number | null,
+  query: string,
+  limit: number,
+  offset: number
+): Promise<SessionsPageData | null> {
+  const { data, error, status } = await supabase.rpc("sessions_page", {
+    p_domain: domain,
+    p_from: start === null ? null : new Date(start).toISOString(),
+    p_to: end === null ? null : new Date(end).toISOString(),
+    p_query: query,
+    p_limit: limit,
+    p_offset: offset,
+  });
+  if (error) {
+    if (error.code === "PGRST202" || status === 404) return null;
+    throw new Error(error.message);
+  }
+  return data as SessionsPageData;
 }
 
 /** What events_report (migration 044) returns. */

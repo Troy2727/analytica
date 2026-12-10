@@ -153,6 +153,10 @@ async function scriptRows(page: Page) {
     );
   }
   await page.route("**/rest/v1/markers?*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  // The list then comes from the scripted rows, as before migration 045 (e2e/sessions-page-sql.spec.ts covers the database's pages).
+  await page.route("**/rest/v1/rpc/sessions_page*", (route) =>
+    route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ code: "PGRST202", message: "not found" }) })
+  );
 }
 
 async function signIn(page: Page) {
