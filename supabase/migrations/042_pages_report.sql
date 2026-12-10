@@ -3,7 +3,7 @@
 -- page and browser events. pages_report returns the counts and sums that
 -- lib/pages-report.ts adds up over those rows (allPagesReport, entryPagesReport,
 -- exitPagesReport, countSeries); the browser sorts and divides, as before.
--- e2e/pages-report.spec.ts checks it against them on the same rows. The Paths
+-- e2e/pages-report-sql.spec.ts checks it against them on the same rows. The Paths
 -- view still reads the page views it lists.
 --
 -- p_from / p_to: the period, [from, to); null for no bound.

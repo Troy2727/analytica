@@ -1,131 +1,96 @@
 import { test, expect } from "@playwright/test";
-import { demoApi, rows, type Api } from "./demo-api";
-import { pathOf } from "@/lib/analytics";
-import type { BrowserEvent } from "@/lib/browser-events";
-import { likePattern } from "@/lib/goals";
-import {
-  allPagesReport,
-  entriesAndExits,
-  entryPagesReport,
-  exitPagesReport,
-  pageKey,
-  pagesFromSums,
-  type PageShow,
-  unlinkedViews,
-} from "@/lib/pages-report";
-import type { PagesData } from "@/lib/queries";
-import { countSeries, seriesFromBuckets } from "@/lib/report-series";
+import { applyFilters, filterValueLabel } from "@/lib/filters";
+import { allPagesReport, entriesAndExits, entryPagesReport, exitPagesReport, unlinkedViews } from "@/lib/pages-report";
+import { languageName, parseLanguage, parseScreenSize, screenLabel } from "@/lib/screen-language";
 import type { Engagement, PageView } from "@/types";
 
-// pages_report (migration 042) must give the Pages tab exactly what
-// allPagesReport, entryPagesReport, exitPagesReport and countSeries give over the
-// raw rows (the tab's path before that migration): the same three tables, totals
-// rows and chart. It reads the demo site as the demo account, so it runs against
-// a database that has the function (the local one in e2e-local.yml).
+// Pure tests: no browser, no server.
 
-const DOMAIN = "analytica-phi.vercel.app";
-const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const HOUR = 3_600_000;
-
-async function pagesSql(api: Api, from: Date, to: Date, show: PageShow, goals: string[], hourly: boolean, keys: string[] | null) {
-  const res = await fetch(`${api.rest}/rpc/pages_report`, {
-    method: "POST",
-    headers: api.headers,
-    body: JSON.stringify({
-      p_domain: DOMAIN,
-      p_from: from.toISOString(),
-      p_to: to.toISOString(),
-      p_show: show,
-      p_goals: goals.map(likePattern),
-      p_tz: TZ,
-      p_hourly: hourly,
-      p_keys: keys,
-    }),
-  });
-  return { status: res.status, body: (await res.json()) as PagesData };
-}
-
-test.describe("pages_report matches the Pages tab's own numbers", () => {
-  test.skip(({ isMobile }) => isMobile, "Same data on every viewport");
-  test.describe.configure({ timeout: 180_000 });
-
-  // Ends two hours ago, so the example-traffic job (every 5 minutes) can't add rows mid-test.
-  const asOf = Math.floor(Date.now() / HOUR) * HOUR - 2 * HOUR;
-
-  const cases: { name: string; timeframe: string; hours: number; show: PageShow; goals: boolean }[] = [
-    { name: "All pages, 30 days", timeframe: "last 30 days", hours: 30 * 24, show: "all", goals: true },
-    { name: "Entry pages, 30 days, with goals", timeframe: "last 30 days", hours: 30 * 24, show: "entry", goals: true },
-    { name: "Exit pages, 30 days", timeframe: "last 30 days", hours: 30 * 24, show: "exit", goals: false },
-    { name: "Entry pages, 1 day hourly, no goals", timeframe: "last 1 day", hours: 24, show: "entry", goals: false },
-  ];
-
-  for (const c of cases) {
-    test(c.name, async ({ page }) => {
-      const api = await demoApi(page);
-      const to = new Date(asOf);
-      const from = new Date(asOf - c.hours * HOUR);
-      const hourly = c.timeframe === "last 1 day";
-      const range = `created_at=gte.${encodeURIComponent(from.toISOString())}&created_at=lt.${encodeURIComponent(to.toISOString())}`;
-      const [pageViews, engagement, browserEvents] = await Promise.all([
-        rows<PageView>(api, "page_views", `select=*&domain=eq.${DOMAIN}&${range}&order=id`),
-        rows<Engagement>(api, "page_engagement", `select=*&domain=eq.${DOMAIN}&${range}&order=id`),
-        rows<BrowserEvent>(api, "browser_events", `select=*&domain=eq.${DOMAIN}&${range}&order=created_at,id`),
-      ]);
-      expect(pageViews.length).toBeGreaterThan(0);
-      // The most viewed page exactly, and a wildcard that matches many.
-      const goals = c.goals ? [`/${pathOf(pageViews[0].page)}`, "/*a*"] : [];
-
-      const { status, body: sql } = await pagesSql(api, from, to, c.show, goals, hourly, null);
-      test.skip(status === 404, "this database has no pages_report (migration 042)");
-      expect(status, JSON.stringify(sql)).toBe(200);
-
-      const tables = pagesFromSums(sql.all, sql.total, sql.entry);
-      expect(tables.all).toEqual(allPagesReport(pageViews, engagement));
-      const entry = entryPagesReport(pageViews, engagement, browserEvents, goals);
-      if (goals.length) expect(entry.total.goalVisits, "the goals reach some visits").toBeGreaterThan(0);
-      expect(tables.entry).toEqual(entry);
-      expect(tables.exit).toEqual(exitPagesReport(pageViews));
-      expect(sql.unlinked).toBe(unlinkedViews(pageViews));
-
-      // The chart counts the shown table's page views, for the top pages and for pages asked for by name.
-      const split = entriesAndExits(pageViews);
-      const charted = c.show === "all" ? pageViews : c.show === "entry" ? split.entries : split.exits;
-      const nativeSeries = (keys: string[]) => countSeries(charted, pageKey, keys, c.timeframe, asOf);
-      const top = tables[c.show].rows.slice(0, 5).map((r) => r.key);
-      expect(seriesFromBuckets(sql.buckets, sql.first, top, c.timeframe, asOf)).toEqual(nativeSeries(top));
-      const picked = tables[c.show].rows.slice(-2).map((r) => r.key);
-      const { body: pickedSql } = await pagesSql(api, from, to, c.show, goals, hourly, picked);
-      expect(pickedSql.keys).toEqual(picked);
-      expect(seriesFromBuckets(pickedSql.buckets, pickedSql.first, picked, c.timeframe, asOf)).toEqual(nativeSeries(picked));
-    });
-  }
+const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 12, minutes)).toISOString();
+let n = 0;
+const view = (session: string | null, page: string, minute: number, extra: Partial<PageView> = {}): PageView => ({
+  id: String(++n),
+  domain: "site.test",
+  page: `https://site.test/${page}`,
+  created_at: at(minute),
+  client_session_id: session,
+  ...extra,
+});
+const engaged = (session: string, page: string, ms: number): Engagement => ({
+  id: `${session}-${page}`,
+  domain: "site.test",
+  page: `https://site.test/${page}`,
+  client_session_id: session,
+  engaged_ms: ms,
+  created_at: at(0),
 });
 
-test("the Pages tab asks pages_report and reads no rows until Paths is opened", async ({ page, isMobile }) => {
-  test.skip(isMobile, "Same requests on every viewport");
-  const api = await demoApi(page);
-  const now = new Date();
-  const probe = await pagesSql(api, new Date(now.getTime() - 24 * HOUR), now, "all", [], true, null);
-  test.skip(probe.status === 404, "this database has no pages_report (migration 042)");
+// A: / → pricing → signup (rows out of order). B: / only. C: pricing → /. D: no session id.
+const pageViews = [
+  view("A", "pricing", 2),
+  view("A", "signup", 3),
+  view("A", "", 1),
+  view("B", "", 5),
+  view("C", "pricing", 7),
+  view("C", "", 8),
+  view(null, "pricing", 9),
+];
+const engagement = [engaged("A", "", 4000), engaged("A", "pricing", 20000), engaged("B", "", 2000), engaged("C", "pricing", 6000)];
 
-  const rowReads: string[] = [];
-  page.on("request", (r) => {
-    const m = r.method() === "GET" && r.url().match(/\/rest\/v1\/(page_views|page_engagement|browser_events)\?/);
-    if (m) rowReads.push(m[1]);
-  });
-  await page.goto(`/site/${DOMAIN}`);
-  await expect(page.getByText("Top Pages")).toBeVisible({ timeout: 30_000 });
-  const call = page.waitForRequest((r) => r.url().includes("/rest/v1/rpc/pages_report"));
-  await page.getByRole("tab", { name: "Pages", exact: true }).click();
-  await call;
-  await expect(page.getByRole("table")).toBeVisible({ timeout: 30_000 });
-  await page.waitForLoadState("networkidle");
-  expect(rowReads).toEqual([]);
+test("entry and exit pages follow each visit's views in time order", () => {
+  const { entries, exits } = entriesAndExits(pageViews);
+  expect(entries.map((v) => `${v.client_session_id}:${v.page.slice(18)}`).sort()).toEqual(["A:", "B:", "C:pricing"]);
+  expect(exits.map((v) => `${v.client_session_id}:${v.page.slice(18)}`).sort()).toEqual(["A:signup", "B:", "C:"]);
+  expect(unlinkedViews(pageViews)).toBe(1);
+});
 
-  const viewsRead = page.waitForRequest((r) => r.method() === "GET" && r.url().includes("/rest/v1/page_views?"));
-  await page.getByRole("combobox", { name: "Show", exact: true }).click();
-  await page.getByRole("option", { name: "Paths" }).click();
-  await viewsRead;
-  await page.waitForLoadState("networkidle");
-  expect([...new Set(rowReads)]).toEqual(["page_views"]);
+test("all pages: views, visits, time on page, entries, exits and exit rate", () => {
+  const { rows, total } = allPagesReport(pageViews, engagement);
+  expect(rows.map((r) => r.key)).toEqual(["/", "/pricing", "/signup"]);
+  const home = rows[0];
+  expect(home).toMatchObject({ views: 3, visits: 3, entries: 2, exits: 2 });
+  expect(home.exitRate).toBeCloseTo((2 / 3) * 100);
+  expect(home.avgTimeS).toBeCloseTo(2); // 6 s over 3 views
+  const pricing = rows[1];
+  expect(pricing).toMatchObject({ views: 3, visits: 2, entries: 1, exits: 0, exitRate: 0 }); // the unlinked view counts as a view only
+  expect(pricing.avgTimeS).toBeCloseTo(26 / 3);
+  expect(total).toMatchObject({ views: 7, visits: 3, entries: 3, exits: 3 });
+});
+
+test("entry pages group visits by their first page, with engagement and goals", () => {
+  const { rows, total } = entryPagesReport(pageViews, engagement, [], ["/signup"]);
+  expect(rows.map((r) => [r.key, r.visits])).toEqual([
+    ["/", 2],
+    ["/pricing", 1],
+  ]);
+  expect(rows[0]).toMatchObject({ engaged: 1, goalVisits: 1, viewsPerVisit: 2 }); // A: 3 pages + goal; B: 1 page, 2 s
+  expect(total.visits).toBe(3);
+});
+
+test("exit pages list only pages a visit ended on, most exits first", () => {
+  const { rows } = exitPagesReport(pageViews);
+  expect(rows.map((r) => [r.key, r.exits, r.views])).toEqual([
+    ["/", 2, 3],
+    ["/signup", 1, 1],
+  ]);
+});
+
+test("screen sizes and languages are checked and named", () => {
+  expect(parseScreenSize("1920x1080")).toBe("1920x1080");
+  for (const bad of ["1920×1080", "x", "1x1", "123456x1", 1920, null, "<b>"]) expect(parseScreenSize(bad)).toBeNull();
+  expect(parseLanguage("en-us")).toBe("en-US");
+  expect(parseLanguage("zh-Hant-TW")).toBe("zh-Hant-TW");
+  for (const bad of ["english", "e", "en_US", "a".repeat(40), 5, "<script>"]) expect(parseLanguage(bad)).toBeNull();
+  expect(screenLabel("1920x1080")).toBe("1920 × 1080");
+  expect(screenLabel("Unknown")).toBe("Unknown");
+  expect(languageName("en-US")).toBe("English (United States)");
+  expect(languageName("Unknown")).toBe("Unknown");
+});
+
+test("screen size and language filters keep the matching visits", () => {
+  const rows = [view("A", "", 1, { screen_size: "390x844", language: "es-MX" }), view("A", "x", 2), view("B", "", 3, { screen_size: "1920x1080", language: "en-US" })];
+  expect(applyFilters(rows, [], [{ dimension: "screen", value: "390x844" }]).pageViews.map((v) => v.client_session_id)).toEqual(["A", "A"]);
+  expect(applyFilters(rows, [], [{ dimension: "language", value: "en-US" }]).pageViews.map((v) => v.client_session_id)).toEqual(["B"]);
+  expect(filterValueLabel({ dimension: "screen", value: "390x844" })).toBe("390 × 844");
+  expect(filterValueLabel({ dimension: "language", value: "es-MX" })).toBe("Spanish (Mexico)");
 });
