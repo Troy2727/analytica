@@ -1,7 +1,7 @@
 "use client";
 
 import type { User } from "@supabase/supabase-js";
-import { ArrowLeft, ArrowUp, AtSign, Check, Flag, Link2, MoreHorizontal, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowUp, AtSign, Check, Flag, Link2, MoreHorizontal, Sparkles, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentAvatar, AgentName } from "@/components/discuss/agent-badge";
 import { LiveCard } from "@/components/discuss/live-card";
@@ -28,7 +28,7 @@ import {
   useMessageScroller,
 } from "@/components/ui/message-scroller";
 import { askAgent, deleteThread, listMessages, markRead, postMessage } from "@/lib/discussions-client";
-import { AGENT_NAME, groupMessages, mentionParts, mentionsAgent, parseBody, type Thread, type ThreadMessage } from "@/lib/discussions";
+import { AGENT_NAME, FOLLOW_UPS, groupMessages, mentionParts, mentionsAgent, parseBody, type Thread, type ThreadMessage } from "@/lib/discussions";
 import { cn } from "@/lib/utils";
 
 const POLL_MS = 5000;
@@ -155,8 +155,9 @@ export function ThreadView({
     return () => clearInterval(timer);
   }, [load]);
 
-  async function send() {
-    const parsed = parseBody(draft);
+  /** Posts the draft, or a follow-up chip's question (the draft is kept then). */
+  async function send(followUp?: string) {
+    const parsed = parseBody(followUp ?? draft);
     if (!parsed.ok) return setError(parsed.error);
     setSending(true);
     setError(null);
@@ -164,7 +165,7 @@ export function ThreadView({
       const sent = await postMessage(thread.id, user.id, parsed.value);
       setMessages((rows) => [...(rows ?? []), sent]);
       setSentCount((n) => n + 1);
-      setDraft("");
+      if (followUp === undefined) setDraft("");
       onChanged();
       if (mentionsAgent(parsed.value)) {
         setAgentWorking(true);
@@ -206,6 +207,8 @@ export function ThreadView({
   }
 
   const starter = thread.created_by === user.id ? "You" : "a teammate";
+  // Follow-up chips go under the agent's newest card only.
+  const lastCard = (messages ?? []).findLast((m) => m.card)?.id;
   // Everyone who has posted here (the starter first), for the avatar stack in the header.
   const people = [...new Set([thread.created_by, ...(messages ?? []).filter((m) => m.author_kind === "user").map((m) => m.author_id)])].filter(
     (p): p is string => !!p
@@ -374,6 +377,22 @@ export function ThreadView({
                               {m.card && (
                                 <div className="w-full max-w-xl">
                                   <LiveCard domain={thread.domain} card={m.card} />
+                                </div>
+                              )}
+                              {m.id === lastCard && (
+                                <div data-testid="follow-ups" className="mt-2 flex flex-wrap gap-2">
+                                  {FOLLOW_UPS.map((f) => (
+                                    <button
+                                      key={f.focus}
+                                      type="button"
+                                      disabled={sending}
+                                      onClick={() => send(`@${AGENT_NAME} ${f.question}`)}
+                                      className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-400/10 px-3 py-1.5 text-[13px] leading-[18px] text-emerald-100 transition-colors hover:bg-emerald-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50 disabled:opacity-50"
+                                    >
+                                      <Sparkles className="size-3.5 text-emerald-300" aria-hidden />
+                                      {f.question}
+                                    </button>
+                                  ))}
                                 </div>
                               )}
                             </div>

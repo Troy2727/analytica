@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Sparkline } from "@/components/site/sparkline";
 import { Skeleton } from "@/components/site/skeleton";
-import { cardRange, type CardStats, dayBefore, summarizeCard } from "@/lib/agent-card";
+import { cardRange, type CardStats, dayBefore, focusAnswer, summarizeCard } from "@/lib/agent-card";
 import type { CardWindow } from "@/lib/discussions";
 import { sparkHeights } from "@/lib/sparkline";
 import { supabase } from "@/lib/supabase";
@@ -80,9 +80,9 @@ const STATUS: Record<Status, string> = {
 /** Uptime from 99% up to 100% is a warning; below 99% it's bad. */
 const uptimeStatus = (uptime: number): Status => (uptime >= 100 ? "good" : uptime >= 99 ? "warn" : "bad");
 
-function Cell({ label, value, hint, tone, status }: { label: string; value: string; hint?: string; tone?: "good" | "bad"; status?: Status }) {
+function Cell({ label, value, hint, tone, status, answers }: { label: string; value: string; hint?: string; tone?: "good" | "bad"; status?: Status; answers?: boolean }) {
   return (
-    <div className="min-w-0 rounded-lg border border-navy-800 bg-navy-950/40 px-3 py-2">
+    <div data-answers={answers || undefined} className={cn("min-w-0 rounded-lg border bg-navy-950/40 px-3 py-2", answers ? "border-emerald-400/60" : "border-navy-800")}>
       <p className="text-[11px] uppercase tracking-wide text-neutral-500">{label}</p>
       <p className="truncate text-base font-bold tabular-nums text-white sm:text-lg" title={value}>
         {value}
@@ -99,7 +99,8 @@ function Cell({ label, value, hint, tone, status }: { label: string; value: stri
   );
 }
 
-/** The agent's card in a thread: traffic, top source, errors and uptime for its window. Refresh re-reads the live data. */
+/** The agent's card in a thread: traffic, top source, errors and uptime for its window. Refresh re-reads the live data.
+ *  A card that answers a question says the answer first and outlines the numbers it comes from. */
 export function LiveCard({ domain, card }: { domain: string; card: CardWindow }) {
   const [stats, setStats] = useState<CardStats | null>(null);
   const [failed, setFailed] = useState(false);
@@ -119,6 +120,7 @@ export function LiveCard({ domain, card }: { domain: string; card: CardWindow })
   useEffect(refresh, [refresh]);
 
   const change = stats?.change;
+  const focus = card.focus;
 
   return (
     <section
@@ -167,16 +169,23 @@ export function LiveCard({ domain, card }: { domain: string; card: CardWindow })
           </div>
         ) : (
           <>
+            {focus && (
+              <p data-testid="card-answer" className="text-sm leading-snug text-emerald-100">
+                {focusAnswer(focus, stats)}
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
               <Cell
+                answers={focus === "compare"}
                 label="Page views"
                 value={stats.views.toLocaleString()}
                 hint={change === null || change === undefined ? "no data day before" : `${change > 0 ? "+" : ""}${change}% vs day before`}
                 tone={change ? (change > 0 ? "good" : "bad") : undefined}
               />
-              <Cell label="Top source" value={stats.topSource?.name ?? "—"} hint={stats.topSource ? `${stats.topSource.visits} visits` : "no visits"} />
-              <Cell label="JS errors" value={stats.errors.toLocaleString()} status={stats.errors > 0 ? "bad" : "good"} hint={stats.errors > 0 ? "check Errors tab" : "none"} />
+              <Cell answers={focus === "sources"} label="Top source" value={stats.topSource?.name ?? "—"} hint={stats.topSource ? `${stats.topSource.visits} visits` : "no visits"} />
+              <Cell answers={focus === "errors"} label="JS errors" value={stats.errors.toLocaleString()} status={stats.errors > 0 ? "bad" : "good"} hint={stats.errors > 0 ? "check Errors tab" : "none"} />
               <Cell
+                answers={focus === "errors"}
                 label="Uptime"
                 value={stats.uptime === null ? "—" : `${stats.uptime}%`}
                 hint={stats.uptime === null ? "no checks" : stats.uptime < 100 ? "had downtime" : "no downtime"}

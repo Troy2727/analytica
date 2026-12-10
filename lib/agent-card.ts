@@ -1,7 +1,7 @@
 // The @Analytica agent's live card: which window it covers and the numbers it
 // shows. Pure, so the tests can check it; the card fetches its rows itself.
 
-import type { CardWindow } from "@/lib/discussions";
+import type { CardFocus, CardWindow } from "@/lib/discussions";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -30,9 +30,12 @@ export interface CardInput {
 
 export interface CardStats {
   views: number;
+  previousViews: number;
   /** Percent change against the day before; null when the day before had none. */
   change: number | null;
   topSource: { name: string; visits: number } | null;
+  /** The top 3 sources, most visits first. */
+  sources: { name: string; visits: number }[];
   errors: number;
   /** Percent of uptime checks that passed; null with no checks in the window. */
   uptime: number | null;
@@ -49,8 +52,8 @@ export function summarizeCard(input: CardInput, range: { from: number; to: numbe
     const name = s?.trim() || "Direct";
     tally.set(name, (tally.get(name) ?? 0) + 1);
   }
-  let topSource: CardStats["topSource"] = null;
-  for (const [name, visits] of tally) if (!topSource || visits > topSource.visits) topSource = { name, visits };
+  const sources = [...tally].map(([name, visits]) => ({ name, visits })).sort((a, b) => b.visits - a.visits).slice(0, 3);
+  const topSource = sources[0] ?? null;
 
   const uptime = input.checks.length > 0 ? Math.round((input.checks.filter(Boolean).length / input.checks.length) * 1000) / 10 : null;
 
@@ -61,12 +64,40 @@ export function summarizeCard(input: CardInput, range: { from: number; to: numbe
     if (i >= 0 && i < buckets) hourly[i]++;
   }
 
-  return { views, change, topSource, errors: input.errors, uptime, hourly };
+  return { views, previousViews: input.previousViews, change, topSource, sources, errors: input.errors, uptime, hourly };
 }
 
 /** The agent's words above the card. */
 export function agentIntro(card: CardWindow): string {
+  if (card.focus) {
+    const when = "hours" in card ? `in the last ${card.hours} hours` : "in the 12 hours either side of this moment";
+    if (card.focus === "sources") return `Here's where your visitors came from ${when}.`;
+    if (card.focus === "errors") return `Here are the errors and uptime ${when}.`;
+    return `Here's your traffic ${when}, compared with the day before.`;
+  }
   return "hours" in card
     ? `Here's how your site did in the last ${card.hours} hours. The card stays live: refresh it any time.`
     : "Here's how your site did in the 12 hours either side of this moment, compared with the day before.";
+}
+
+const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+
+/** The card's answer to a follow-up question, in one sentence from its own numbers. */
+export function focusAnswer(focus: CardFocus, stats: CardStats): string {
+  if (focus === "sources") {
+    if (stats.sources.length === 0) return "No visits in this window yet.";
+    const [first, ...rest] = stats.sources.map((s) => `${s.name} (${plural(s.visits, "visit")})`);
+    if (rest.length === 0) return `Every visit came from ${first}.`;
+    return `Most visits came from ${first}, then ${rest.join(" and ")}.`;
+  }
+  if (focus === "errors") {
+    const uptime = stats.uptime === null ? "no uptime checks ran" : stats.uptime >= 100 ? "no downtime" : `uptime was ${stats.uptime}%`;
+    return stats.errors === 0
+      ? `No JavaScript errors, and ${uptime}.`
+      : `${plural(stats.errors, "JavaScript error")}, and ${uptime}. The Errors tab has the details.`;
+  }
+  const views = plural(stats.views, "page view");
+  if (stats.change === null) return `${views}. The day before had none to compare with.`;
+  if (stats.change === 0) return `${views}, the same as the day before.`;
+  return `${views}, ${stats.change > 0 ? "up" : "down"} ${Math.abs(stats.change)}% on the day before (${stats.previousViews.toLocaleString()}).`;
 }
