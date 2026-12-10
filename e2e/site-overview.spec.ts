@@ -149,11 +149,11 @@ test("a tab reads only its own tables", async ({ page, isMobile }) => {
   await page.waitForLoadState("networkidle");
   expect([...tables]).toEqual(["js_errors"]);
 
-  // Sessions then adds the tables it needs, and doesn't read js_errors again.
+  // Performance then adds the table it needs, and doesn't read js_errors again.
   tables.clear();
-  const viewsRead = page.waitForRequest((r) => r.method() === "GET" && r.url().includes("/rest/v1/page_views?"));
-  await page.getByRole("tab", { name: "Sessions", exact: true }).click();
-  await viewsRead;
+  const vitalsRead = page.waitForRequest((r) => r.method() === "GET" && r.url().includes("/rest/v1/web_vitals?"));
+  await page.getByRole("tab", { name: "Performance", exact: true }).click();
+  await vitalsRead;
   await page.waitForLoadState("networkidle");
-  expect([...tables].sort()).toEqual(["link_events", "page_engagement", "page_views", "visits", "web_vitals"]);
+  expect([...tables]).toEqual(["web_vitals"]);
 });

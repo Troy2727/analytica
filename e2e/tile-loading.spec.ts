@@ -292,7 +292,7 @@ test.describe("loading a new period in place", () => {
       beforeCurrent: (since) => (since ? new Promise<void>((resolve) => (release = resolve)) : Promise.resolve()),
       calls: calls(),
     });
-    await page.getByRole("tab", { name: "Sessions" }).click();
+    await page.getByRole("tab", { name: "Performance" }).click();
     await pick(page, "Last 7 days");
     await expect(page.getByTestId("tab-loading")).toBeVisible();
     release();
