@@ -3,6 +3,7 @@
 import { Activity, ExternalLink, LineChart, RefreshCcw } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Sparkline } from "@/components/site/sparkline";
 import { Skeleton } from "@/components/site/skeleton";
 import { cardRange, type CardStats, dayBefore, summarizeCard } from "@/lib/agent-card";
@@ -68,14 +69,32 @@ function windowLabel(card: CardWindow): string {
   return `${fmt(card.from)} – ${fmt(card.to)}`;
 }
 
-function Cell({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "good" | "bad" }) {
+type Status = "good" | "warn" | "bad";
+
+const STATUS: Record<Status, string> = {
+  good: "bg-emerald-500/15 text-emerald-300",
+  warn: "bg-amber-500/15 text-amber-300",
+  bad: "bg-rose-500/15 text-rose-300",
+};
+
+/** Uptime from 99% up to 100% is a warning; below 99% it's bad. */
+const uptimeStatus = (uptime: number): Status => (uptime >= 100 ? "good" : uptime >= 99 ? "warn" : "bad");
+
+function Cell({ label, value, hint, tone, status }: { label: string; value: string; hint?: string; tone?: "good" | "bad"; status?: Status }) {
   return (
     <div className="min-w-0 rounded-lg border border-navy-800 bg-navy-950/40 px-3 py-2">
       <p className="text-[11px] uppercase tracking-wide text-neutral-500">{label}</p>
       <p className="truncate text-base font-bold tabular-nums text-white sm:text-lg" title={value}>
         {value}
       </p>
-      {hint && <p className={cn("text-xs leading-tight", tone === "good" ? "text-emerald-300" : tone === "bad" ? "text-rose-300" : "text-neutral-500")}>{hint}</p>}
+      {hint &&
+        (status ? (
+          <Badge data-status={status} className={cn("mt-0.5 border-transparent px-2 py-0 text-[11px] font-medium leading-5", STATUS[status])}>
+            {hint}
+          </Badge>
+        ) : (
+          <p className={cn("text-xs leading-tight", tone === "good" ? "text-emerald-300" : tone === "bad" ? "text-rose-300" : "text-neutral-500")}>{hint}</p>
+        ))}
     </div>
   );
 }
@@ -156,12 +175,12 @@ export function LiveCard({ domain, card }: { domain: string; card: CardWindow })
                 tone={change ? (change > 0 ? "good" : "bad") : undefined}
               />
               <Cell label="Top source" value={stats.topSource?.name ?? "—"} hint={stats.topSource ? `${stats.topSource.visits} visits` : "no visits"} />
-              <Cell label="JS errors" value={stats.errors.toLocaleString()} tone={stats.errors > 0 ? "bad" : undefined} hint={stats.errors > 0 ? "check Errors tab" : "none"} />
+              <Cell label="JS errors" value={stats.errors.toLocaleString()} status={stats.errors > 0 ? "bad" : "good"} hint={stats.errors > 0 ? "check Errors tab" : "none"} />
               <Cell
                 label="Uptime"
                 value={stats.uptime === null ? "—" : `${stats.uptime}%`}
                 hint={stats.uptime === null ? "no checks" : stats.uptime < 100 ? "had downtime" : "all checks passed"}
-                tone={stats.uptime === null ? undefined : stats.uptime < 100 ? "bad" : "good"}
+                status={stats.uptime === null ? undefined : uptimeStatus(stats.uptime)}
               />
             </div>
             <Sparkline

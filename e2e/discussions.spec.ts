@@ -237,6 +237,8 @@ test.describe("discuss page", () => {
     await expect(card).toContainText("+40% vs day before");
     await expect(card).toContainText("news.ycombinator.com");
     await expect(card).toContainText("75%");
+    // 2 errors and 75% uptime: both status labels are red.
+    await expect(card.locator('[data-status="bad"]')).toHaveText(["check Errors tab", "had downtime"]);
     await expect(thread.locator("span", { hasText: /^@Analytica$/ })).toHaveCount(1);
     await expect(page).toHaveURL(/thread=11111111/);
 
