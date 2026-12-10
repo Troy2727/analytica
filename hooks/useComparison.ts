@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { autoLoadsPrevious } from "@/lib/compare";
-import { countPeriodRows, getPeriodData, type PeriodData } from "@/lib/queries";
-import { comparisonWindows, type CompareWith, type ComparisonWindows } from "@/lib/timeframe";
+import { countPeriodRows, getImportedSummary, getOverview, getPeriodData, type PeriodData } from "@/lib/queries";
+import { comparisonWindows, type CompareWith, type ComparisonWindows, isHourly } from "@/lib/timeframe";
 
-/** "skipped": the previous period is too large to load unless Compare is on. */
+/** "skipped": the previous period is too large to load unless Compare is on (only before migration 040). */
 export type ComparisonStatus = "idle" | "loading" | "ready" | "error" | "skipped";
 
 export interface Comparison {
@@ -56,11 +56,14 @@ export default function useComparison(
   const inflight = useRef(new Map<string, Promise<Outcome>>());
 
   const fetchPrevious = useCallback(
-    (start: number, end: number, full: boolean) => {
-      const id = `${start}|${end}|${full ? "full" : "auto"}`;
+    (start: number, end: number, full: boolean, hourly: boolean) => {
+      const id = `${start}|${end}|${hourly ? "hours" : "days"}|${full ? "full" : "auto"}`;
       let request = inflight.current.get(id);
       if (!request) {
         request = (async (): Promise<Outcome> => {
+          // site_overview (migration 040) sums any period in the database, so nothing is too large.
+          const [overview, imported] = await Promise.all([getOverview(domain, start, end, [], hourly), getImportedSummary(domain, start, end)]);
+          if (overview) return { status: "ready", previous: { pageViews: [], visits: [], imported, overview } };
           if (!full && !autoLoadsPrevious(await countPeriodRows(domain, start, end), false)) return { status: "skipped", previous: null };
           return { status: "ready", previous: await getPeriodData(domain, start, end) };
         })();
@@ -76,7 +79,7 @@ export default function useComparison(
       const next = comparisonWindows(nextTimeframe, asOf, nextCompareWith);
       if (!next) return;
       inflight.current.clear(); // earlier periods' requests won't be used
-      fetchPrevious(next.previousStart, next.previousEnd, enabledRef.current).request.catch(() => {});
+      fetchPrevious(next.previousStart, next.previousEnd, enabledRef.current, isHourly(nextTimeframe)).request.catch(() => {});
     },
     [fetchPrevious]
   );
@@ -105,7 +108,7 @@ export default function useComparison(
     if (!request || start === undefined || end === undefined) return;
     let current = true;
     const save = (outcome: Outcome) => current && setResult({ window: windowKey, timeframe: heldKey, ...outcome });
-    const { id, request: pending } = fetchPrevious(start, end, enabled);
+    const { id, request: pending } = fetchPrevious(start, end, enabled, isHourly(timeframe));
     const used = () => inflight.current.get(id) === pending && inflight.current.delete(id);
     pending.then(
       (outcome) => {
@@ -121,7 +124,7 @@ export default function useComparison(
     return () => {
       current = false;
     };
-  }, [fetchPrevious, request, start, end, enabled, windowKey, heldKey]);
+  }, [fetchPrevious, request, start, end, enabled, windowKey, heldKey, timeframe]);
 
   const onSet = useCallback(
     (next: boolean) => {

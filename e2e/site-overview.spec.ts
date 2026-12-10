@@ -1,13 +1,15 @@
 import { test, expect, type Page } from "@playwright/test";
-import { buildSessions, pageSessionStats, sessionMetrics, tally, topLinks, topPages, topSources, UNKNOWN } from "@/lib/analytics";
-import { buildBuckets } from "@/lib/buckets";
-import { applyFilters, cityKey, inSessionsOf, type Filter } from "@/lib/filters";
+import { topPages, topSources, UNKNOWN } from "@/lib/analytics";
+import { cityKey, type Filter } from "@/lib/filters";
+import { totalsOf } from "@/lib/imported";
+import { overviewFromRows, type OverviewList } from "@/lib/overview";
 import { NOT_SET } from "@/lib/sources-report";
 import type { Engagement, LinkEvent, PageView, Visit } from "@/types";
 
-// site_overview (migration 040) must give the General tab exactly what its pure
-// functions give over the raw rows: same totals, buckets, breakdowns (order
-// included), per-page stats and links, with and without filters. It reads the
+// site_overview (migration 040) must give the General tab exactly what
+// overviewFromRows gives over the raw rows (shared links and the row path use it):
+// same totals, buckets, breakdowns (order included), per-page stats and links,
+// with and without filters. It reads the
 // demo site as the demo account, so it runs against a database that has the
 // function (the local one in e2e-local.yml) and skips elsewhere.
 
@@ -108,43 +110,55 @@ test.describe("site_overview matches the dashboard's own numbers", () => {
       test.skip(status === 404, "this database has no site_overview (migration 040)");
       expect(status, JSON.stringify(sql)).toBe(200);
 
-      // The General tab's computation, as in components/site/general-tab.tsx.
-      const { pageViews, visits } = applyFilters(allViews, allVisits, filters);
-      const engagement = filters.length ? inSessionsOf(allEngagement, pageViews) : allEngagement;
-      const links = filters.length ? inSessionsOf(allLinks, pageViews) : allLinks;
-      const metrics = sessionMetrics(buildSessions(pageViews));
+      // The rows' own overview, as shared links and the row path compute it (lib/overview.ts).
+      const native = overviewFromRows({ pageViews: allViews, visits: allVisits, engagement: allEngagement, linkEvents: allLinks }, filters, c.hourly);
 
-      expect(sql.pageViews).toBe(pageViews.length);
-      expect(sql.visits).toBe(visits.length);
-      expect(sql.bounceRate).toBe(metrics.bounceRate);
-      expect(sql.visitDuration).toBe(metrics.visitDuration);
+      expect(sql.pageViews).toBe(native.pageViews);
+      expect(sql.visits).toBe(native.visits);
+      expect(sql.sessions).toBe(native.sessions);
+      expect(sql.bounces).toBe(native.bounces);
+      // Postgres keeps microseconds that JavaScript dates drop: under a millisecond per session.
+      expect(Math.abs(sql.seconds - native.seconds)).toBeLessThan(0.001 * native.sessions + 1e-6);
+      const totals = totalsOf(native, null);
+      expect(totalsOf(sql, null)).toEqual(totals);
+      expect(sql.bounceRate).toBe(totals.bounceRate);
+      expect(sql.visitDuration).toBe(totals.visitDuration);
 
       expect(
         sql.buckets.map((b: { start: string; pageViews: number; visits: number; bounceRate: number | null; visitDuration: number | null }) => ({
           ...b,
           start: new Date(b.start).getTime(), // local wall time in TZ, as bucketStart gives
         }))
-      ).toEqual(buildBuckets(pageViews, visits, c.hourly));
+      ).toEqual(native.buckets);
 
-      const lists = sql.lists as Record<string, [string, number][]>;
-      expect(lists.page ?? []).toEqual(pairs(topPages(pageViews)));
-      expect(lists.source ?? []).toEqual(pairs(topSources(visits)));
-      expect(lists.type ?? []).toEqual(pairs(tally(visits, (v) => v.traffic_type || NOT_SET)));
-      expect(lists.country ?? []).toEqual(pairs(tally(pageViews, (v) => v.country || UNKNOWN)));
-      expect(lists.city ?? []).toEqual(pairs(tally(pageViews, cityKey)));
-      expect(lists.os ?? []).toEqual(pairs(tally(pageViews, (v) => v.operating_system || UNKNOWN)));
-      expect(lists.device ?? []).toEqual(pairs(tally(pageViews, (v) => v.device_type || UNKNOWN)));
-      expect(lists.browser ?? []).toEqual(pairs(tally(pageViews, (v) => v.browser_name || UNKNOWN)));
-      expect(lists.screen ?? []).toEqual(pairs(tally(pageViews, (v) => v.screen_size || UNKNOWN)));
-      expect(lists.language ?? []).toEqual(pairs(tally(pageViews, (v) => v.language || UNKNOWN)));
-
-      const stats = Object.fromEntries(
-        [...pageSessionStats(pageViews, engagement)].map(([path, s]) => [path, [s.bounceRate, s.timeOnPage]])
-      );
-      expect(sql.pageStats).toEqual(stats);
-
-      expect(sql.links.outbound).toEqual(pairs(topLinks(links, "outbound")));
-      expect(sql.links.download).toEqual(pairs(topLinks(links, "download")));
+      const lists = sql.lists as Record<OverviewList, [string, number][]>;
+      for (const list of Object.keys(native.lists) as OverviewList[]) {
+        expect(lists[list] ?? [], list).toEqual(pairs(native.lists[list]));
+      }
+      expect(sql.pageStats).toEqual(Object.fromEntries([...native.pageStats].map(([path, s]) => [path, [s.bounceRate, s.timeOnPage]])));
+      expect(sql.links.outbound).toEqual(pairs(native.links.outbound));
+      expect(sql.links.download).toEqual(pairs(native.links.download));
     });
   }
+});
+
+test("the General tab reads site_overview; raw rows load only for the tabs that list them", async ({ page, isMobile }) => {
+  test.skip(isMobile, "Same requests on every viewport");
+  const api = await demoApi(page);
+  const probe = await overview(api, new Date(Date.now() - 24 * HOUR), new Date(), [], true);
+  test.skip(probe.status === 404, "this database has no site_overview (migration 040)");
+
+  const rowReads: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "GET" && r.url().includes("/rest/v1/page_views?")) rowReads.push(r.url());
+  });
+  const overviewCall = page.waitForRequest((r) => r.url().includes("/rest/v1/rpc/site_overview"));
+  await page.goto(`/site/${DOMAIN}`);
+  await overviewCall;
+  await expect(page.getByText("Top Pages")).toBeVisible({ timeout: 30_000 });
+  expect(rowReads).toEqual([]);
+
+  const rowRead = page.waitForRequest((r) => r.method() === "GET" && r.url().includes("/rest/v1/page_views?"));
+  await page.getByRole("tab", { name: "Pages", exact: true }).click();
+  await rowRead;
 });

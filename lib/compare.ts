@@ -31,7 +31,16 @@ export const AUTO_PREVIOUS_MAX_ROWS = 30_000;
 /** Whether the previous period loads by itself (for the change badges): small enough, or Compare is on. */
 export const autoLoadsPrevious = (rows: number, compareOn: boolean) => compareOn || rows <= AUTO_PREVIOUS_MAX_ROWS;
 
-/** Whether a previous period has anything to compare with: rows, or imported days. */
+/** Whether a previous period has anything to compare with: rows (or their overview's counts), or imported days. */
 export const hasPreviousData = (
-  previous: { pageViews: unknown[]; visits: unknown[]; imported?: { daily: unknown[] } | null } | null
-) => Boolean(previous && (previous.pageViews.length || previous.visits.length || previous.imported?.daily.length));
+  previous: {
+    pageViews: unknown[];
+    visits: unknown[];
+    imported?: { daily: unknown[] } | null;
+    overview?: { pageViews: number; visits: number };
+  } | null
+) =>
+  Boolean(
+    previous &&
+      (previous.pageViews.length || previous.visits.length || previous.overview?.pageViews || previous.overview?.visits || previous.imported?.daily.length)
+  );

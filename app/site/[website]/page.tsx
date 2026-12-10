@@ -31,7 +31,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import useComparison from "@/hooks/useComparison";
 import useUser from "@/hooks/useUser";
 import { hasImported } from "@/lib/imported";
-import { getSiteData, type SiteData } from "@/lib/queries";
+import { getSiteData, getSiteRows, type SiteData, type SiteRows } from "@/lib/queries";
 import { supabase } from "@/lib/supabase";
 import { choiceFromUrl, choiceLabel, compareDaysOf, presetFor, resolveCompare, resolveTimeframe, writeChoiceToUrl } from "@/lib/date-range";
 import { withinTimeframe } from "@/lib/timeframe";
@@ -59,6 +59,10 @@ const VIEWER_TABS = TABS.filter((t) => !OWNER_TABS.has(t.value));
 
 // Loads faster than this never show placeholders, so they don't flicker.
 const PLACEHOLDER_DELAY_MS = 150;
+
+// Tabs that list or regroup the period's raw rows: those load only when one of these is open.
+const ROW_TABS = new Set(["sources", "pages", "sessions", "goals", "performance", "errors", "custom-events"]);
+const NO_ROWS: SiteRows = { pageViews: [], visits: [], events: [], browserEvents: [], engagement: [], linkEvents: [], webVitals: [], jsErrors: [] };
 
 const glassControl = "border-navy-800 bg-navy-900/20 text-neutral-100 backdrop-blur-sm hover:bg-navy-900/80";
 
@@ -92,6 +96,10 @@ export default function SitePage() {
   const [placeholders, setPlaceholders] = useState(false);
   const [loadError, setLoadError] = useState<{ range: string; label: string; next: DateRangeValue } | null>(null);
   const timeframeRef = useRef(timeframe);
+  const tabRef = useRef(tab);
+  useEffect(() => {
+    tabRef.current = tab;
+  }, [tab]);
   const requestRef = useRef(0);
   const placeholderTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -154,7 +162,7 @@ export default function SitePage() {
       else setPlaceholders(false);
       prefetchPrevious(range, asOf, nextCompareWith);
       try {
-        const loaded = await getSiteData(domain, range, asOf);
+        const loaded = await getSiteData(domain, range, asOf, ROW_TABS.has(tabRef.current));
         if (request !== requestRef.current) return;
         timeframeRef.current = range;
         setData(loaded);
@@ -165,7 +173,7 @@ export default function SitePage() {
         if (request !== requestRef.current) return;
         console.error("Loading site analytics failed:", error);
         // The first load has nothing to keep: show it empty, as before.
-        setData((shown) => shown ?? { pageViews: [], visits: [], events: [], browserEvents: [], engagement: [], linkEvents: [], webVitals: [], jsErrors: [], imported: null, markers: [], asOf });
+        setData((shown) => shown ?? { overview: null, recent: null, rows: NO_ROWS, imported: null, markers: [], asOf });
         setLoadError({ range, label, next });
       } finally {
         if (request === requestRef.current) {
@@ -179,6 +187,22 @@ export default function SitePage() {
   );
 
   useEffect(() => () => clearTimeout(placeholderTimer.current), []);
+
+  // A tab that needs the period's rows was opened after the period loaded without them.
+  const rowsAsOf = data && !data.rows && ROW_TABS.has(tab) ? data.asOf : null;
+  const rowsRequest = useRef<number | null>(null);
+  useEffect(() => {
+    if (rowsAsOf === null || rowsRequest.current === rowsAsOf) return;
+    rowsRequest.current = rowsAsOf;
+    getSiteRows(domain, timeframe, rowsAsOf).then(
+      (rows) => setData((shown) => (shown?.asOf === rowsAsOf ? { ...shown, rows } : shown)),
+      (error) => {
+        console.error("Loading the period's rows failed:", error);
+        rowsRequest.current = null;
+        setLoadError({ range: timeframe, label: choiceLabel(range.choice), next: range });
+      }
+    );
+  }, [domain, timeframe, rowsAsOf, range]);
 
   // Shows a picked range: loads it, or only switches what it is compared with.
   const applyRange = useCallback(
@@ -253,17 +277,21 @@ export default function SitePage() {
   if (owned && !isOwner && OWNER_TABS.has(tab)) setTab("general");
 
   if (!owned || !data) return owned === false ? null : <Loading text="Getting your data..." />;
+  // Null until loaded for a tab that needs them (never without an overview).
+  const rows = data.rows;
+  const anyRows = rows ?? NO_ROWS;
+  const totals = data.overview ?? { pageViews: anyRows.pageViews.length, visits: anyRows.visits.length };
   // Only a site with no traffic ever gets the install screen; an empty shorter
   // timeframe shows the General tab's "no analytics" message instead.
-  if (data.pageViews.length === 0 && timeframe === "0" && !hasImported(data.imported)) return <WaitingForData domain={domain} />;
+  if (totals.pageViews === 0 && timeframe === "0" && !hasImported(data.imported)) return <WaitingForData domain={domain} />;
 
   return (
     <div className="min-h-screen px-4 py-12">
       <div className="mx-auto max-w-7xl">
         {showDaySummary && (
           <DaySummary
-            visits={{ recent: withinTimeframe(data.visits, "last 1 day").length, total: data.visits.length }}
-            pageViews={{ recent: withinTimeframe(data.pageViews, "last 1 day").length, total: data.pageViews.length }}
+            visits={{ recent: data.recent?.visits ?? withinTimeframe(anyRows.visits, "last 1 day").length, total: totals.visits }}
+            pageViews={{ recent: data.recent?.pageViews ?? withinTimeframe(anyRows.pageViews, "last 1 day").length, total: totals.pageViews }}
             onClose={() => setShowDaySummary(false)}
           />
         )}
@@ -349,10 +377,11 @@ export default function SitePage() {
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="general">
             <GeneralTab
               domain={domain}
-              pageViews={data.pageViews}
-              visits={data.visits}
-              engagement={data.engagement}
-              linkEvents={data.linkEvents}
+              overview={data.overview}
+              pageViews={anyRows.pageViews}
+              visits={anyRows.visits}
+              engagement={anyRows.engagement}
+              linkEvents={anyRows.linkEvents}
               timeframe={timeframe}
               comparison={comparison}
               asOf={data.asOf}
@@ -366,14 +395,14 @@ export default function SitePage() {
             />
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="sources">
-            {placeholders ? (
+            {placeholders || !rows ? (
               <TabLoading />
             ) : (
               <SourcesTab
-                visits={data.visits}
-                pageViews={data.pageViews}
-                engagement={data.engagement}
-                browserEvents={data.browserEvents}
+                visits={rows.visits}
+                pageViews={rows.pageViews}
+                engagement={rows.engagement}
+                browserEvents={rows.browserEvents}
                 timeframe={timeframe}
                 asOf={data.asOf}
                 websiteId={websiteId}
@@ -382,13 +411,13 @@ export default function SitePage() {
             )}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="pages">
-            {placeholders ? (
+            {placeholders || !rows ? (
               <TabLoading />
             ) : (
               <PagesTab
-                pageViews={data.pageViews}
-                engagement={data.engagement}
-                browserEvents={data.browserEvents}
+                pageViews={rows.pageViews}
+                engagement={rows.engagement}
+                browserEvents={rows.browserEvents}
                 timeframe={timeframe}
                 asOf={data.asOf}
                 websiteId={websiteId}
@@ -403,13 +432,13 @@ export default function SitePage() {
             {placeholders ? <TabLoading /> : websiteId && <AudienceTab domain={domain} websiteId={websiteId} timeframe={timeframe} asOf={data.asOf} />}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="sessions">
-            {placeholders ? <TabLoading /> : <SessionsTab rows={data} sessionId={sessionId} onOpen={openSession} />}
+            {placeholders || !rows ? <TabLoading /> : <SessionsTab rows={rows} sessionId={sessionId} onOpen={openSession} />}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="goals">
-            {placeholders ? <TabLoading /> : websiteId && <GoalsTab websiteId={websiteId} domain={domain} pageViews={data.pageViews} readOnly={!isOwner} />}
+            {placeholders || !rows ? <TabLoading /> : websiteId && <GoalsTab websiteId={websiteId} domain={domain} pageViews={rows.pageViews} readOnly={!isOwner} />}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="performance">
-            {placeholders ? <TabLoading /> : <PerformanceTab domain={domain} webVitals={data.webVitals} />}
+            {placeholders || !rows ? <TabLoading /> : <PerformanceTab domain={domain} webVitals={rows.webVitals} />}
           </TabsContent>
           {isOwner && (
             <TabsContent aria-busy={loading?.kind === "period" || undefined} value="health">
@@ -417,10 +446,14 @@ export default function SitePage() {
             </TabsContent>
           )}
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="errors">
-            {placeholders ? <TabLoading /> : <ErrorsTab errors={data.jsErrors} asOf={data.asOf} onOpenSession={openSession} />}
+            {placeholders || !rows ? <TabLoading /> : <ErrorsTab errors={rows.jsErrors} asOf={data.asOf} onOpenSession={openSession} />}
           </TabsContent>
           <TabsContent aria-busy={loading?.kind === "period" || undefined} value="custom-events">
-            <EventsTab events={data.events} browserEvents={data.browserEvents} pageViews={data.pageViews} timeframe={timeframe} asOf={data.asOf} />
+            {rows ? (
+              <EventsTab events={rows.events} browserEvents={rows.browserEvents} pageViews={rows.pageViews} timeframe={timeframe} asOf={data.asOf} />
+            ) : (
+              <TabLoading />
+            )}
           </TabsContent>
           {isOwner && (
             <>

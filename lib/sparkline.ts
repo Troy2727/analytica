@@ -1,10 +1,9 @@
 // The small trend bars inside the dashboard's stat tiles: the main chart's
 // buckets with the quiet hours/days filled in, merged down to a few dozen bars.
 
-import { type Bucket, bucketStart, buildBuckets } from "@/lib/buckets";
+import { type Bucket, bucketStart } from "@/lib/buckets";
 import { addImportedDays, type ImportedDay } from "@/lib/imported";
-import { isHourly, timeframeEnd, timeframeStart, timeframeUntil, withinTimeframe } from "@/lib/timeframe";
-import type { PageView, Visit } from "@/types";
+import { isHourly, timeframeEnd, timeframeStart, timeframeUntil } from "@/lib/timeframe";
 
 export type SparkMetric = "visits" | "pageViews" | "bounceRate" | "visitDuration" | "pagesPerSession";
 
@@ -58,20 +57,18 @@ export function mergeRuns(buckets: Bucket[], maxBars = MAX_BARS): Bucket[] {
 }
 
 /**
- * One bucket per hour (24 hours or less) or day across the timeframe, the same
- * buckets as the traffic chart but with empty ones filled in, merged to `maxBars`.
+ * One bucket per hour (24 hours or less) or day across the timeframe: the traffic chart's
+ * buckets (`buckets`, the period's) with empty ones filled in, merged to `maxBars`.
  * Lifetime runs from the first to the last bucket with data.
  */
 export function sparkBuckets({
-  pageViews,
-  visits,
+  buckets: native,
   timeframe,
   asOf,
   imported,
   maxBars = MAX_BARS,
 }: {
-  pageViews: PageView[];
-  visits: Visit[];
+  buckets: Bucket[];
   timeframe: string;
   /** The moment the timeframe is measured back from; defaults to now. */
   asOf?: number;
@@ -80,7 +77,6 @@ export function sparkBuckets({
 }): Bucket[] {
   const hourly = isHourly(timeframe);
   const now = asOf ?? Date.now();
-  const native = buildBuckets(withinTimeframe(pageViews, timeframe, now), withinTimeframe(visits, timeframe, now), hourly);
   const filled = hourly ? native : addImportedDays(native, imported ?? []);
   const byStart = new Map(filled.map((b) => [b.start, b]));
 

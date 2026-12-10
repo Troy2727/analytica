@@ -187,6 +187,9 @@ SELECT jsonb_build_object(
   'bounceRate', (SELECT round(100.0 * count(*) FILTER (WHERE views = 1) / NULLIF(count(*), 0)) FROM sess),
   'visitDuration', (SELECT round(sum(CASE WHEN views = 1 THEN 0 ELSE seconds END) / NULLIF(count(*), 0)) FROM sess),
   'sessions', (SELECT count(*) FROM sess),
+  -- Raw sums, so imported daily totals can be added before the rates are taken (lib/imported.ts).
+  'bounces', (SELECT count(*) FILTER (WHERE views = 1) FROM sess),
+  'seconds', (SELECT COALESCE(sum(seconds), 0) FROM sess),
   'buckets', COALESCE((
     SELECT jsonb_agg(jsonb_build_object(
       'start', to_char(b, 'YYYY-MM-DD"T"HH24:MI:SS'),
