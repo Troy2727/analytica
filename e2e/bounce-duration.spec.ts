@@ -32,6 +32,13 @@ test("bounce rate counts single-page sessions and ignores rows without a session
   expect(sessionMetrics([])).toEqual({ bounceRate: null, visitDuration: null });
 });
 
+test("bounce rate rounds an exact .5 up, as the database's round() does", () => {
+  // 46 of 80 is 57.5%; dividing first gives 57.49999999999999 in floating point, which rounds to 57.
+  const views = Array.from({ length: 80 }, (_, i) => [view(`s${i}`, "a"), ...(i < 46 ? [] : [view(`s${i}`, "b", 30)])]).flat();
+  expect(sessionMetrics(buildSessions(views)).bounceRate).toBe(58);
+  expect(pageSessionStats(views, []).get("a")?.bounceRate).toBe(58);
+});
+
 test("visit duration averages first-to-last page view, bounces counting as zero", () => {
   const views = [view("A", "a", 0), view("A", "b", 90), view("B", "a", 30)];
   expect(sessionMetrics(buildSessions(views)).visitDuration).toBe(45);
