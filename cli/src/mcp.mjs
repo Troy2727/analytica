@@ -28,7 +28,7 @@ export const TOOLS = [
     name: "get_stats",
     command: "stats",
     description:
-      "Traffic for one site over a period: visitors, page views, change versus the previous period of the same length, and top pages, traffic sources and countries.",
+      "Traffic for one site over a period: visitors, page views, change versus the previous period of the same length, and top pages, traffic sources and countries. Visitors are distinct browser sessions; page views count every page load. change_percent is null when the previous period had no traffic, which is not the same as 0% change.",
     inputSchema: schema({ domain: DOMAIN, period: PERIOD, limit: LIMIT }, ["domain"]),
   },
   {
@@ -40,20 +40,22 @@ export const TOOLS = [
   {
     name: "get_errors",
     command: "errors",
-    description: "JavaScript errors visitors hit on the site, grouped by error message with counts, last seen time and pages.",
+    description:
+      "JavaScript errors visitors hit on the site, grouped by error name and message, with counts, last seen time and up to 5 pages each. total counts every error in the period; the groups are built from only the newest 1000 (grouped_from), so group counts can add up to less than total.",
     inputSchema: schema({ domain: DOMAIN, period: PERIOD, limit: LIMIT }, ["domain"]),
   },
   {
     name: "get_performance",
     command: "performance",
     description:
-      "Core Web Vitals at the 75th percentile (LCP, INP, CLS, FCP, TTFB) for the site. Google's 'good' thresholds: LCP ≤ 2500 ms, INP ≤ 200 ms, CLS ≤ 0.1.",
+      "Core Web Vitals at the 75th percentile (LCP, INP, CLS, FCP, TTFB) for the site, with the sample count behind each. Google's 'good' thresholds: LCP ≤ 2500 ms, INP ≤ 200 ms, CLS ≤ 0.1. p75 is null for a metric no page load reported.",
     inputSchema: schema({ domain: DOMAIN, period: PERIOD }, ["domain"]),
   },
   {
     name: "get_uptime",
     command: "uptime",
-    description: "Whether the site is up right now, its uptime percentage over the period, and its downtime incidents.",
+    description:
+      "Whether the site is up right now, its uptime percentage over the period, and its downtime incidents. uptime_percent is null when the site had no checks in the period, and current is null until the first check. incidents lists at most the first 20 in the period, oldest first; incidents_total gives the full count.",
     inputSchema: schema({ domain: DOMAIN, period: PERIOD }, ["domain"]),
   },
 ].map((t) => ({ ...t, annotations: { title: t.name.replace(/_/g, " "), ...READ_ONLY } }));
@@ -98,7 +100,7 @@ export async function handleMessage(message, deps) {
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "analytica", title: "Analytica", version: VERSION },
         instructions:
-          "Read-only access to the user's Analytica website analytics. Start with list_sites, then pass a domain to the other tools. Periods: 24h, 7d, 30d, 90d, 1y.",
+          "Read-only access to the user's Analytica website analytics. Start with list_sites, then pass a domain to the other tools. Periods: 24h, 7d, 30d, 90d, 1y, each ending now. The API allows about 60 requests a minute per key.",
       });
     }
     case "ping":
