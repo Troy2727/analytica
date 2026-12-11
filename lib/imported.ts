@@ -58,7 +58,7 @@ export function totalsOf(native: Pick<Overview, "pageViews" | "visits" | "sessio
   return {
     visits: visitCount,
     pageViews,
-    bounceRate: sessionCount ? Math.round((bounces / sessionCount) * 100) : null,
+    bounceRate: sessionCount ? Math.round((bounces * 100) / sessionCount) : null,
     visitDuration: sessionCount ? Math.round(seconds / sessionCount) : null,
     pagesPerSession: visitCount ? pageViews / visitCount : null,
   };
@@ -103,7 +103,7 @@ export function addImportedDays(buckets: Bucket[], days: ImportedDay[], shiftMs 
     const start = importedDayStart(day.day, shiftMs);
     const bucket = byStart.get(start);
     const rates = {
-      bounceRate: day.visits ? Math.round((day.bounces / day.visits) * 100) : null,
+      bounceRate: day.visits ? Math.round((day.bounces * 100) / day.visits) : null,
       visitDuration: day.visits ? Math.round(day.duration_s / day.visits) : null,
     };
     if (!bucket) {

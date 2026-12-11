@@ -95,7 +95,7 @@ export function sessionMetrics(sessions: Session[]): { bounceRate: number | null
   const bounces = sessions.filter((session) => session.length === 1).length;
   const totalSeconds = sessions.reduce((sum, session) => sum + durationOf(session), 0);
   return {
-    bounceRate: Math.round((bounces / sessions.length) * 100),
+    bounceRate: Math.round((bounces * 100) / sessions.length),
     visitDuration: Math.round(totalSeconds / sessions.length),
   };
 }
@@ -129,7 +129,7 @@ export function pageSessionStats(views: PageView[], engagement: Engagement[]): M
     const entry = entries.get(path);
     const sums = [...(engagedMs.get(path)?.values() ?? [])];
     stats.set(path, {
-      bounceRate: entry ? Math.round((entry.bounces / entry.sessions) * 100) : null,
+      bounceRate: entry ? Math.round((entry.bounces * 100) / entry.sessions) : null,
       timeOnPage: sums.length ? Math.round(sums.reduce((a, b) => a + b, 0) / sums.length / 1000) : null,
     });
   }
