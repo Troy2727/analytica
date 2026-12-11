@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentAvatar, AgentName } from "@/components/discuss/agent-badge";
 import { LiveCard } from "@/components/discuss/live-card";
 import { PersonAvatar } from "@/components/discuss/person-avatar";
+import { PeopleStack } from "@/components/discuss/people-stack";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,7 +18,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -247,43 +247,17 @@ export function ThreadView({
           </p>
         </div>
         <div data-testid="thread-people" className="mr-2 hidden items-center gap-2 lg:flex">
-          {/* Hovering (or focusing) a photo says who it is and what they did here. */}
-          <TooltipProvider delayDuration={100}>
-            <div className="flex items-center pr-2">
-              {people.slice(0, 4).map((p) => {
-                const name = p === user.id ? "You" : "Teammate";
-                const role = p === thread.created_by ? "Started this thread" : "Replied";
-                return (
-                  <Tooltip key={p}>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label={`${name}, ${role.toLowerCase()}`}
-                        className="-mr-2 rounded-full transition duration-300 hover:z-10 hover:scale-110 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50"
-                      >
-                        <PersonAvatar
-                          id={p}
-                          user={user}
-                          src={p === thread.created_by ? starterPhoto : undefined}
-                          className="size-8 ring-2 ring-[#060b21]"
-                        />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent
-                      side="bottom"
-                      sideOffset={8}
-                      className="relative flex flex-col items-center bg-navy-950 px-4 py-2 shadow-xl animate-in fade-in-0 zoom-in-90 slide-in-from-top-1"
-                    >
-                      <span className="text-sm font-bold text-white">{name}</span>
-                      <span className="text-xs font-normal text-neutral-300">{role}</span>
-                      <span aria-hidden className="absolute inset-x-6 -bottom-px h-px bg-gradient-to-r from-transparent via-emerald-400 to-transparent" />
-                    </TooltipContent>
-                  </Tooltip>
-                );
-              })}
-              {agentJoined && <AgentAvatar className="relative size-8 ring-2 ring-[#060b21]" />}
-            </div>
-          </TooltipProvider>
+          {/* Hovering (or focusing) a photo lifts it and says who it is and what they did here. */}
+          <PeopleStack
+            user={user}
+            agentJoined={agentJoined}
+            people={people.slice(0, 4).map((p) => ({
+              id: p,
+              name: p === user.id ? "You" : "Teammate",
+              role: p === thread.created_by ? "Started this thread" : "Replied",
+              src: p === thread.created_by ? starterPhoto : undefined,
+            }))}
+          />
           <span className="whitespace-nowrap text-xs text-neutral-400">
             {people.length} {people.length === 1 ? "person" : "people"}
             {agentJoined ? " + agent" : ""}
