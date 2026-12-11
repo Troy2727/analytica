@@ -137,6 +137,8 @@ test("a tab reads only its own tables", async ({ page, isMobile }) => {
 
   const tables = new Set<string>();
   page.on("request", (r) => {
+    // The Supabase client resends a read after a 503 or a network error (X-Retry-Count): still the same read.
+    if (r.headers()["x-retry-count"]) return;
     const m = r.method() === "GET" && r.url().match(/\/rest\/v1\/(page_views|visits|events|browser_events|page_engagement|link_events|web_vitals|js_errors)\?/);
     if (m) tables.add(m[1]);
   });

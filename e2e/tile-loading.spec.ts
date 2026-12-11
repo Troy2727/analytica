@@ -396,7 +396,8 @@ test.describe("date range picker", () => {
     await dialog.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(picker(page)).toContainText("Custom range");
     await expect(picker(page)).toContainText("Nov 2 – Nov 4, 2026");
-    expect(seen).toContainEqual({ since: "2026-11-02T00:00:00.000Z", until: "2026-11-05T00:00:00.000Z" });
+    // The label changes on Apply, before the range's request goes out: wait for the request.
+    await expect.poll(() => seen).toContainEqual({ since: "2026-11-02T00:00:00.000Z", until: "2026-11-05T00:00:00.000Z" });
     await expect(page).toHaveURL(/range=custom&from=2026-11-02&to=2026-11-04/);
 
     // Opening the link again shows the same range.
