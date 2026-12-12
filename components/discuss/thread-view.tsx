@@ -214,16 +214,26 @@ export function ThreadView({
     (p): p is string => !!p
   );
   const agentJoined = (messages ?? []).some((m) => m.author_kind === "agent");
+  const stack = people.slice(0, 4).map((p) => ({
+    id: p,
+    name: p === user.id ? "You" : "Teammate",
+    role: p === thread.created_by ? "Started this thread" : "Replied",
+    src: p === thread.created_by ? starterPhoto : undefined,
+  }));
   const teammates = people.filter((p) => p !== user.id);
   const bubbleOf = (id: string | null) => TEAMMATE_BUBBLES[Math.max(0, teammates.indexOf(id ?? "")) % TEAMMATE_BUBBLES.length];
 
   return (
     <section data-testid="thread-view" aria-label={thread.title} className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center gap-3 border-b border-white/[0.06] bg-navy-900/30 px-4 py-3.5 md:px-6">
+      <header className="flex items-center gap-2 border-b border-white/[0.06] bg-navy-900/30 px-4 py-3.5 sm:gap-3 md:px-6">
         <button type="button" onClick={onBack} aria-label="Back to threads" className={cn(iconButton, "-ml-1 md:hidden")}>
           <ArrowLeft className="size-[18px]" />
         </button>
-        <PersonAvatar id={thread.created_by} user={user} src={starterPhoto} className="hidden size-11 shrink-0 md:flex" />
+        <PersonAvatar id={thread.created_by} user={user} src={starterPhoto} className="hidden size-11 shrink-0 lg:flex" />
+        {/* Below lg the faces stand in for the starter's photo, three at most so the title keeps its room. */}
+        <div data-testid="thread-faces" className="shrink-0 lg:hidden">
+          <PeopleStack user={user} agentJoined={agentJoined} people={stack.slice(0, agentJoined ? 2 : 3)} />
+        </div>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-[17px] font-semibold tracking-tight text-white">{thread.title}</h2>
           <p data-testid="thread-started" className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-neutral-400">
@@ -240,24 +250,18 @@ export function ThreadView({
                 <span aria-hidden>·</span>
                 <span className="inline-flex items-center gap-1 text-blue-300">
                   <Flag className="size-3" aria-hidden />
-                  about {dayAndTime(thread.anchor_at)}
+                  <span className="whitespace-nowrap">
+                    <span className="sr-only sm:not-sr-only">about </span>
+                    {dayAndTime(thread.anchor_at)}
+                  </span>
                 </span>
               </>
             )}
           </p>
         </div>
         <div data-testid="thread-people" className="mr-2 hidden items-center gap-2 lg:flex">
-          {/* Hovering (or focusing) a photo lifts it and says who it is and what they did here. */}
-          <PeopleStack
-            user={user}
-            agentJoined={agentJoined}
-            people={people.slice(0, 4).map((p) => ({
-              id: p,
-              name: p === user.id ? "You" : "Teammate",
-              role: p === thread.created_by ? "Started this thread" : "Replied",
-              src: p === thread.created_by ? starterPhoto : undefined,
-            }))}
-          />
+          {/* Hovering, focusing or tapping a photo lifts it and says who it is and what they did here. */}
+          <PeopleStack user={user} agentJoined={agentJoined} people={stack} />
           <span className="whitespace-nowrap text-xs text-neutral-400">
             {people.length} {people.length === 1 ? "person" : "people"}
             {agentJoined ? " + agent" : ""}

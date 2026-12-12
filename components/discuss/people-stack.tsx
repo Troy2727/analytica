@@ -2,9 +2,10 @@
 
 import type { User } from "@supabase/supabase-js";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AgentAvatar } from "@/components/discuss/agent-badge";
 import { PersonAvatar } from "@/components/discuss/person-avatar";
+import { AGENT_NAME } from "@/lib/discussions";
 
 export type StackPerson = { id: string; name: string; role: string; src?: string };
 
@@ -15,35 +16,64 @@ const spring = { type: "spring", stiffness: 300, damping: 17 } as const;
 const glide = { type: "spring", stiffness: 300, damping: 35 } as const;
 
 /**
- * The people in a thread as overlapping photos. Hovering or focusing one lifts it, and a single
- * label below glides from face to face saying who it is and what they did here.
+ * The people in a thread (and the agent, once it joins) as overlapping photos. Hovering, focusing or
+ * tapping one lifts it, and a single label below glides from face to face saying who it is and what
+ * they did here.
  */
 export function PeopleStack({ people, user, agentJoined }: { people: StackPerson[]; user: User; agentJoined: boolean }) {
   const [active, setActive] = useState<number | null>(null);
   const reduce = useReducedMotion();
   const tipId = useId();
-  const shown = active === null ? null : people[active];
+  const faces: (StackPerson & { agent?: true })[] = agentJoined
+    ? [...people, { id: "agent", name: AGENT_NAME, role: "Built-in agent", agent: true }]
+    : people;
+  const shown = active === null ? null : faces[active];
   const left = (active ?? 0) * STEP + HALF;
+  const root = useRef<HTMLDivElement>(null);
+  // What pressed the face: a finger or pen toggles its label on the click that follows.
+  const pressedBy = useRef<string | null>(null);
+  const byTouch = () => pressedBy.current === "touch" || pressedBy.current === "pen";
+
+  // A tap anywhere else puts the label away (iOS does not focus buttons, so blur alone is not enough).
+  useEffect(() => {
+    if (active === null) return;
+    const away = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setActive(null);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [active]);
 
   return (
-    <div className="relative flex items-center pr-2" onMouseLeave={() => setActive(null)}>
-      {people.map((p, i) => (
+    <div ref={root} className="relative flex items-center pr-2" onPointerLeave={(e) => e.pointerType === "mouse" && setActive(null)}>
+      {faces.map((p, i) => (
         <motion.button
           key={p.id}
           type="button"
           aria-label={`${p.name}, ${p.role.toLowerCase()}`}
           aria-describedby={active === i ? tipId : undefined}
-          onMouseEnter={() => setActive(i)}
-          onFocus={() => setActive(i)}
+          onPointerEnter={(e) => e.pointerType === "mouse" && setActive(i)}
+          onPointerDown={(e) => {
+            pressedBy.current = e.pointerType;
+          }}
+          onClick={() => {
+            if (byTouch()) setActive(active === i ? null : i);
+            pressedBy.current = null;
+          }}
+          // A tap focuses too, but its click does the toggling.
+          onFocus={() => !byTouch() && setActive(i)}
           onBlur={() => setActive(null)}
           animate={{ y: active === i && !reduce ? "-25%" : 0 }}
           transition={spring}
-          className="relative -mr-2 rounded-full hover:z-10 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50"
+          className="relative -mr-2 touch-manipulation rounded-full hover:z-10 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50"
         >
-          <PersonAvatar id={p.id} user={user} src={p.src} className="size-8 ring-2 ring-[#060b21]" />
+          {p.agent ? (
+            <AgentAvatar className="size-8 ring-2 ring-[#060b21]" />
+          ) : (
+            <PersonAvatar id={p.id} user={user} src={p.src} className="size-8 ring-2 ring-[#060b21]" />
+          )}
         </motion.button>
       ))}
-      {agentJoined && <AgentAvatar className="relative size-8 ring-2 ring-[#060b21]" />}
       <AnimatePresence>
         {shown && (
           <motion.div
