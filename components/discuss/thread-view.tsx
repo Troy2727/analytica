@@ -225,16 +225,17 @@ export function ThreadView({
 
   return (
     <section data-testid="thread-view" aria-label={thread.title} className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center gap-2 border-b border-white/[0.06] bg-navy-900/30 px-4 py-3.5 sm:gap-3 md:px-6">
+      {/* The narrowest phones give the title its own line under the faces. */}
+      <header className="flex items-center gap-2 border-b border-white/[0.06] bg-navy-900/30 px-4 py-3.5 max-[374px]:flex-wrap sm:gap-3 md:px-6">
         <button type="button" onClick={onBack} aria-label="Back to threads" className={cn(iconButton, "-ml-1 md:hidden")}>
           <ArrowLeft className="size-[18px]" />
         </button>
         <PersonAvatar id={thread.created_by} user={user} src={starterPhoto} className="hidden size-11 shrink-0 lg:flex" />
-        {/* Below lg the faces stand in for the starter's photo, three at most so the title keeps its room. */}
-        <div data-testid="thread-faces" className="shrink-0 lg:hidden">
-          <PeopleStack user={user} agentJoined={agentJoined} people={stack.slice(0, agentJoined ? 2 : 3)} />
+        {/* Below lg the faces stand in for the starter's photo: three people and the agent, tucked closer when all four show. */}
+        <div data-testid="thread-faces" className="shrink-0 max-[374px]:mr-auto lg:hidden">
+          <PeopleStack user={user} agentJoined={agentJoined} people={stack.slice(0, 3)} step={agentJoined && stack.length > 2 ? 18 : 24} />
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-[374px]:order-last max-[374px]:basis-full">
           <h2 className="truncate text-[17px] font-semibold tracking-tight text-white">{thread.title}</h2>
           <p data-testid="thread-started" className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-neutral-400">
             <span className="truncate">{thread.domain}</span>
@@ -248,9 +249,9 @@ export function ThreadView({
             {thread.anchor_at && (
               <>
                 <span aria-hidden>·</span>
-                <span className="inline-flex items-center gap-1 text-blue-300">
-                  <Flag className="size-3" aria-hidden />
-                  <span className="whitespace-nowrap">
+                <span className="inline-flex min-w-0 items-center gap-1 text-blue-300">
+                  <Flag className="size-3 shrink-0" aria-hidden />
+                  <span className="truncate">
                     <span className="sr-only sm:not-sr-only">about </span>
                     {dayAndTime(thread.anchor_at)}
                   </span>

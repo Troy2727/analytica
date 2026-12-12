@@ -9,18 +9,16 @@ import { AGENT_NAME } from "@/lib/discussions";
 
 export type StackPerson = { id: string; name: string; role: string; src?: string };
 
-// Each photo is 32px and tucks 8px under the next, so their centers sit 24px apart.
-const STEP = 24;
-const HALF = 16;
+const FACE = 32;
 const spring = { type: "spring", stiffness: 300, damping: 17 } as const;
 const glide = { type: "spring", stiffness: 300, damping: 35 } as const;
 
 /**
  * The people in a thread (and the agent, once it joins) as overlapping photos. Hovering, focusing or
  * tapping one lifts it, and a single label below glides from face to face saying who it is and what
- * they did here.
+ * they did here. `step` is how far apart the 32px photos sit; a smaller one tucks them closer.
  */
-export function PeopleStack({ people, user, agentJoined }: { people: StackPerson[]; user: User; agentJoined: boolean }) {
+export function PeopleStack({ people, user, agentJoined, step = 24 }: { people: StackPerson[]; user: User; agentJoined: boolean; step?: number }) {
   const [active, setActive] = useState<number | null>(null);
   const reduce = useReducedMotion();
   const tipId = useId();
@@ -28,7 +26,7 @@ export function PeopleStack({ people, user, agentJoined }: { people: StackPerson
     ? [...people, { id: "agent", name: AGENT_NAME, role: "Built-in agent", agent: true }]
     : people;
   const shown = active === null ? null : faces[active];
-  const left = (active ?? 0) * STEP + HALF;
+  const left = (active ?? 0) * step + FACE / 2;
   const root = useRef<HTMLDivElement>(null);
   // What pressed the face: a finger or pen toggles its label on the click that follows.
   const pressedBy = useRef<string | null>(null);
@@ -45,7 +43,12 @@ export function PeopleStack({ people, user, agentJoined }: { people: StackPerson
   }, [active]);
 
   return (
-    <div ref={root} className="relative flex items-center pr-2" onPointerLeave={(e) => e.pointerType === "mouse" && setActive(null)}>
+    <div
+      ref={root}
+      className="relative flex items-center"
+      style={{ paddingRight: FACE - step }}
+      onPointerLeave={(e) => e.pointerType === "mouse" && setActive(null)}
+    >
       {faces.map((p, i) => (
         <motion.button
           key={p.id}
@@ -65,7 +68,9 @@ export function PeopleStack({ people, user, agentJoined }: { people: StackPerson
           onBlur={() => setActive(null)}
           animate={{ y: active === i && !reduce ? "-25%" : 0 }}
           transition={spring}
-          className="relative -mr-2 touch-manipulation rounded-full hover:z-10 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50"
+          style={{ marginRight: step - FACE }}
+          // Only a mouse brings a face to the front: after a tap it would cover the next one.
+          className="relative touch-manipulation rounded-full [@media(hover:hover)]:hover:z-10 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50"
         >
           {p.agent ? (
             <AgentAvatar className="size-8 ring-2 ring-[#060b21]" />
