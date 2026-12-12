@@ -382,7 +382,7 @@ test.describe("discuss page", () => {
   });
 
   test("P8 a thread's row shows the same face as the thread it opens", async ({ page, isMobile }) => {
-    test.skip(isMobile, "phones hide the photo in the thread header");
+    test.skip(isMobile, "phones show one screen at a time: the list or the thread");
     await script(page);
     await signIn(page);
     await page.goto("/discuss", { waitUntil: "domcontentloaded" });
@@ -479,5 +479,29 @@ test.describe("discuss page", () => {
     await expect(people).toContainText("1 person + agent", { timeout: 20_000 });
     await people.getByRole("button", { name: "You, started this thread" }).hover();
     await expect(page.getByRole("tooltip")).toContainText("Started this thread");
+  });
+
+  test("P11 on a phone the thread header shows the faces; a tap says who it is, until another tap there or elsewhere", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "needs a touch screen");
+    await script(page);
+    await signIn(page);
+    await page.goto("/discuss?thread=11111111-1111-4111-8111-111111111111", { waitUntil: "domcontentloaded" });
+    const faces = page.getByTestId("thread-faces");
+    const you = faces.getByRole("button", { name: "You, started this thread" });
+    const agent = faces.getByRole("button", { name: "Analytica, built-in agent" });
+    const label = page.getByRole("tooltip");
+    await expect(agent).toBeVisible({ timeout: 20_000 });
+
+    await you.tap();
+    await expect(label).toContainText("Started this thread");
+    await agent.tap();
+    await expect(label).toContainText("Built-in agent");
+    await agent.tap();
+    await expect(label).toHaveCount(0);
+
+    await you.tap();
+    await expect(label).toBeVisible();
+    await page.getByTestId("thread-view").getByTestId("message").first().tap();
+    await expect(label).toHaveCount(0);
   });
 });
