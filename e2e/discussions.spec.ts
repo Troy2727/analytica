@@ -504,4 +504,23 @@ test.describe("discuss page", () => {
     await page.getByTestId("thread-view").getByTestId("message").first().tap();
     await expect(label).toHaveCount(0);
   });
+
+  test("P12 on a phone three people and the agent all show, and each can be tapped", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "needs a touch screen");
+    await script(page);
+    const id = seedThreads()[0].id;
+    const say = (n: number, who: string | null): ThreadMessage => ({ id: `q-${n}`, thread_id: id, author_kind: who ? "user" : "agent", author_id: who, body: `Message ${n}`, card: null, created_at: new Date(Date.now() - (60 - n) * 60_000).toISOString() });
+    const rows = [say(1, "maya"), say(2, "lucia"), say(3, null)];
+    await page.route("**/rest/v1/thread_messages*", (route) => (route.request().method() === "GET" ? json(route, rows) : route.fallback()));
+    await signIn(page);
+    await page.goto(`/discuss?thread=${id}`, { waitUntil: "domcontentloaded" });
+    const faces = page.getByTestId("thread-faces").getByRole("button");
+    await expect(faces).toHaveCount(4, { timeout: 20_000 });
+    for (const [i, role] of ["Started this thread", "Replied", "Replied", "Built-in agent"].entries()) {
+      // The left edge: the next face covers the right side.
+      await faces.nth(i).tap({ position: { x: 8, y: 16 } });
+      await expect(page.getByRole("tooltip")).toContainText(role);
+      await expect(faces.nth(i)).toHaveAttribute("aria-describedby", /.+/);
+    }
+  });
 });
