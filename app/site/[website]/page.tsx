@@ -31,7 +31,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import useComparison from "@/hooks/useComparison";
 import useUser from "@/hooks/useUser";
 import { hasImported } from "@/lib/imported";
-import { ALL_ROW_TABLES, getSiteData, getSiteRows, mergeRows, type RowTable, type SiteData, type SiteRows } from "@/lib/queries";
+import { getSiteData, getSiteRows, mergeRows, type RowTable, type SiteData, type SiteRows } from "@/lib/queries";
 import { supabase } from "@/lib/supabase";
 import { choiceFromUrl, choiceLabel, compareDaysOf, presetFor, resolveCompare, resolveTimeframe, writeChoiceToUrl } from "@/lib/date-range";
 import { withinTimeframe } from "@/lib/timeframe";
@@ -59,6 +59,8 @@ const VIEWER_TABS = TABS.filter((t) => !OWNER_TABS.has(t.value));
 
 // Loads faster than this never show placeholders, so they don't flicker.
 const PLACEHOLDER_DELAY_MS = 150;
+/** Wait before a failed load is tried again. */
+const RETRY_DELAY_MS = 1000;
 
 // Tabs that list or regroup the period's raw rows, and the tables each reads: those load only when the tab is open.
 // (Sources, Pages, Goals, Events' page events, Performance and Errors ask the database for their numbers themselves, and Sessions reads a page at a time.)
@@ -165,7 +167,13 @@ export default function SitePage() {
       else setPlaceholders(false);
       prefetchPrevious(range, asOf, nextCompareWith);
       try {
-        const loaded = await getSiteData(domain, range, asOf, TAB_TABLES[tabRef.current] ?? []);
+        const read = () => getSiteData(domain, range, asOf, TAB_TABLES[tabRef.current] ?? []);
+        // One failed request (a database timeout, say) is tried again before it counts.
+        const loaded = await read().catch(async (error) => {
+          await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+          if (request !== requestRef.current) throw error;
+          return read();
+        });
         if (request !== requestRef.current) return;
         timeframeRef.current = range;
         setData(loaded);
@@ -175,8 +183,6 @@ export default function SitePage() {
       } catch (error) {
         if (request !== requestRef.current) return;
         console.error("Loading site analytics failed:", error);
-        // The first load has nothing to keep: show it empty, as before.
-        setData((shown) => shown ?? { overview: null, recent: null, rows: NO_ROWS, rowTables: ALL_ROW_TABLES, imported: null, markers: [], asOf });
         setLoadError({ range, label, next });
       } finally {
         if (request === requestRef.current) {
@@ -288,6 +294,21 @@ export default function SitePage() {
   // A teammate asked for an owner-only tab (?tab=discuss, ?import=): show General instead.
   if (owned && !isOwner && OWNER_TABS.has(tab)) setTab("general");
 
+  // The first load failed: say so. Shown empty, the site would look like it never had data.
+  if (owned && !data && loadError) {
+    return (
+      <div className="mx-auto flex min-h-screen max-w-xl items-center justify-center p-4">
+        <Panel role="alert" className="w-full">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-red-300">
+            Could not load analytics for {domain}.
+            <Button variant="outline" size="sm" className={glassControl} onClick={() => load(loadError.range, loadError.label, loadError.next, compareWith)}>
+              Retry
+            </Button>
+          </CardContent>
+        </Panel>
+      </div>
+    );
+  }
   if (!owned || !data) return owned === false ? null : <Loading text="Getting your data..." />;
   // Null until loaded for a tab that needs them (never without an overview).
   const rows = data.rows;
